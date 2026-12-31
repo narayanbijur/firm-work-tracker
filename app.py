@@ -661,12 +661,14 @@ def create_app(db_path=None):
       </select>
       <label>Or add new company (type name here)</label>
       <input name="new_company" placeholder="New company name, if not in list">
-      <label>Work Type</label>
-      <select name="work_type" id="work_type">
+      <label>Select Work / Task (tap one)</label>
+      <div id="work_type_buttons">
         {% for t in work_types %}
-        <option {{ 'selected' if w.work_type == t else '' }}>{{ t }}</option>
+        <label style="display:inline-block;margin:4px;padding:14px 18px;border:2px solid #b8860b;border-radius:10px;font-size:18px;cursor:pointer">
+          <input type="radio" name="work_type" value="{{ t }}" {{ 'checked' if w.work_type == t else '' }} style="width:22px;height:22px"> {{ t }}
+        </label>
         {% endfor %}
-      </select>
+      </div>
       <label>1. Work Done</label>
       <textarea name="work_done">{{ w.work_done }}</textarea>
       <label>2. Pending Work</label>
@@ -692,11 +694,11 @@ def create_app(db_path=None):
     <script>
       // Small helper only: show that Notes is compulsory for "Other".
       // The server also checks this, so it cannot be bypassed.
-      var wt = document.getElementById('work_type');
+      var wt = {get value(){var r=document.querySelector('input[name=work_type]:checked'); return r?r.value:'';}}; document.querySelectorAll('input[name=work_type]').forEach(function(r){r.addEventListener('change',checkNotes)});
       var nr = document.getElementById('notes_required');
       function checkNotes(){ nr.textContent =
         (wt.value === 'Other') ? '- COMPULSORY for Other' : '(optional)'; }
-      wt.addEventListener('change', checkNotes); checkNotes();
+      checkNotes();
     </script>
     """
 
@@ -754,8 +756,10 @@ def create_app(db_path=None):
     @login_required
     def work_new():
         blank = {"work_date": today_str(),
-                 "employee": current_user()["username"], "company_id": None,
-                 "work_type": "GST", "work_done": "", "pending_work": "",
+                 "employee": current_user()["username"],
+                 "company_id": int(request.args["company_id"]) if request.args.get("company_id","").isdigit() else None,
+                 "work_type": request.args.get("work_type") if request.args.get("work_type") in WORK_TYPES else "GST",
+                 "work_done": "", "pending_work": "",
                  "due_date": "", "status": "Pending", "notes": "",
                  "remarks": ""}
         if request.method == "POST":
@@ -880,6 +884,7 @@ def create_app(db_path=None):
           {% if c.pending_count %}
             <span class="badge Pending">{{ c.pending_count }} pending</span>
           {% endif %}
+          <p><a class="btn gold" href="{{ url_for('work_new', company_id=c.id) }}">+ Add Work for this Company</a></p>
           <div class="meta muted">
             {% if c.gstin %}GSTIN: {{ c.gstin }} &middot; {% endif %}
             {% if c.pan %}PAN: {{ c.pan }} &middot; {% endif %}
@@ -975,14 +980,16 @@ def create_app(db_path=None):
           <p><a class="btn small"
                 href="{{ url_for('company_edit', company_id=c.id) }}">
                Edit Company</a>
-             <a class="btn gold small" href="{{ url_for('work_new') }}">
+             <a class="btn gold" href="{{ url_for('work_new', company_id=c.id) }}">
                + Add Work</a></p>
+          <h3>Select Work / Task:</h3>
+          <p>{% for t in work_types %}<a class="btn" style="margin:4px" href="{{ url_for('work_new', company_id=c.id, work_type=t) }}">{{ t }}</a>{% endfor %}</p>
         </div>
         <h2>Work History - Pending First ({{ works|length }})</h2>
         {% for w in works %}""" + WORK_CARD + """{% else %}
         <div class="card">No work recorded for this company yet.</div>
         {% endfor %}
-        """, c=company, works=works)
+        """, c=company, works=works, work_types=WORK_TYPES)
 
     @app.route("/companies/<int:company_id>/edit", methods=["GET", "POST"])
     @login_required
