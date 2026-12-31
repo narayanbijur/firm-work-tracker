@@ -142,6 +142,7 @@ SCHEMA = [
         due_date TEXT NOT NULL DEFAULT '',
         due_dates TEXT NOT NULL DEFAULT '',
         waiting_proof TEXT NOT NULL DEFAULT '',
+        pending_documents TEXT NOT NULL DEFAULT '',
         status TEXT NOT NULL DEFAULT 'Pending',
         notes TEXT NOT NULL DEFAULT '',
         remarks TEXT NOT NULL DEFAULT '',
@@ -168,7 +169,7 @@ def init_db(con):
     except Exception:
         try: con.rollback()
         except Exception: pass
-    for col, ddl in [("problem", "TEXT NOT NULL DEFAULT 'No Problem'"), ("problem_notes", "TEXT NOT NULL DEFAULT ''"), ("problem_by", "TEXT NOT NULL DEFAULT ''"), ("problem_at", "TEXT NOT NULL DEFAULT ''"), ("due_dates", "TEXT NOT NULL DEFAULT ''"), ("waiting_proof", "TEXT NOT NULL DEFAULT ''")]:
+    for col, ddl in [("problem", "TEXT NOT NULL DEFAULT 'No Problem'"), ("problem_notes", "TEXT NOT NULL DEFAULT ''"), ("problem_by", "TEXT NOT NULL DEFAULT ''"), ("problem_at", "TEXT NOT NULL DEFAULT ''"), ("due_dates", "TEXT NOT NULL DEFAULT ''"), ("waiting_proof", "TEXT NOT NULL DEFAULT ''"), ("pending_documents", "TEXT NOT NULL DEFAULT ''")]:
         try:
             con.execute(f"ALTER TABLE work ADD COLUMN IF NOT EXISTS {col} {ddl}" if con.is_pg else f"ALTER TABLE work ADD COLUMN {col} {ddl}")
             con.commit()
@@ -310,6 +311,7 @@ WORK_CARD = """
   <div class="notes-box"><div class="notes-title">Notes</div>{{ w.notes }}</div>
   {% endif %}
   {% if w.problem and w.problem != 'No Problem' %}<div style="background:#fde8e8;border:2px solid #c0392b;border-radius:8px;padding:12px;margin:10px 0"><strong style="color:#8b1a1a">⚠ PROBLEM: {{ w.problem }}</strong>{% if w.problem_notes %}<br>{{ w.problem_notes }}{% endif %}{% if w.problem_by %}<br><b>Reported by: {{ w.problem_by }}{% if w.problem_at %} at {{ w.problem_at }}{% endif %}</b>{% endif %}<form method="post" action="{{ url_for('work_problem_solved', work_id=w.id) }}"><button class="btn green small" type="submit">✓ Mark Problem Solved</button></form></div>{% endif %}
+  {% if w.pending_documents %}<p><b>Pending documents: {{ w.pending_documents }}</b></p>{% endif %}
   {% if w.waiting_proof %}<p><b>Waiting proof: {{ w.waiting_proof }}</b> (proof with staff, logged)</p>{% endif %}
   {% if w.remarks %}<p class="muted"><strong>Remarks:</strong> {{ w.remarks }}</p>{% endif %}
   <form method="post" action="{{ url_for('work_status', work_id=w.id) }}" class="row">
@@ -320,6 +322,7 @@ WORK_CARD = """
       <option value="">Waiting proof - select</option>
       {% for pr in ["Emailed","Called","Texted / WhatsApp","Emailed + Called","Emailed + Texted","Called + Texted","All - Emailed, Called, Texted"] %}<option {{ 'selected' if w.waiting_proof==pr else '' }}>{{ pr }}</option>{% endfor %}
     </select>
+    <input name="pending_documents" placeholder="Pending documents" value="{{ w.pending_documents }}" style="flex:2">
     <button class="btn small" type="submit">Update Status</button>
   </form>
   <details><summary style="padding:10px;cursor:pointer"><b>⚠ Problem? Tap here - instant</b></summary>
@@ -786,6 +789,8 @@ def create_app(db_path=None):
         <option value="">Select proof</option>
         {% for pr in ["Emailed","Called","Texted / WhatsApp","Emailed + Called","Emailed + Texted","Called + Texted","All - Emailed, Called, Texted"] %}<option {{ 'selected' if w.waiting_proof==pr else '' }}>{{ pr }}</option>{% endfor %}
       </select>
+      <label>Pending Documents (for Waiting for Client)</label>
+      <textarea name="pending_documents" rows="4" placeholder="Write pending documents list">{{ w.pending_documents }}</textarea>
       <label>Remarks</label>
       <textarea name="remarks">{{ w.remarks }}</textarea></details>
       <p style="text-align:center"><button class="btn gold" type="submit" name="save_action" value="save" style="font-size:22px;padding:16px 36px">💾 SAVE NOW</button></p>
@@ -861,9 +866,10 @@ def create_app(db_path=None):
             "problem": form.get("problem", "No Problem").strip() or "No Problem",
             "problem_notes": form.get("problem_notes", "").strip(),
             "waiting_proof": form.get("waiting_proof", "").strip(),
+            "pending_documents": form.get("pending_documents", "").strip(),
         }
-        if data.get("status") == "Waiting for Client" and not data.get("waiting_proof"):
-            return None, "Waiting for Client: select proof - Emailed / Called / Texted. Staff keeps proof, only log it here."
+        if data.get("status") == "Waiting for Client" and (not data.get("waiting_proof") or not data.get("pending_documents")):
+            return None, "Waiting for Client: write pending documents and select proof - Emailed / Called / Texted. Staff keeps proof, only log it here."
         if data.get("due_dates") and not data.get("due_date"):
             _ds = [part.rsplit(": ",1)[-1] for part in data["due_dates"].split("; ")]
             if _ds: data["due_date"] = min(_ds)
@@ -884,7 +890,7 @@ def create_app(db_path=None):
                  "company_id": int(request.args["company_id"]) if request.args.get("company_id","").isdigit() else None,
                  "work_type": request.args.get("work_type") if request.args.get("work_type") in WORK_TYPES else "Data Entry",
                  "work_done": "", "pending_work": "",
-                 "due_date": "", "due_dates": "", "waiting_proof": "", "status": "Unassigned" if request.args.get("pool") else "Pending", "notes": "",
+                 "due_date": "", "due_dates": "", "waiting_proof": "", "pending_documents": "", "status": "Unassigned" if request.args.get("pool") else "Pending", "notes": "",
                  "remarks": "", "problem": "No Problem", "problem_notes": ""}
         if request.method == "POST":
             data, error = read_work_form()
@@ -900,12 +906,12 @@ def create_app(db_path=None):
                 con = db()
                 con.insert(
                     "INSERT INTO work (work_date, employee, company_id, "
-                    "work_type, work_done, pending_work, due_date, due_dates, waiting_proof, status, "
+                    "work_type, work_done, pending_work, due_date, due_dates, waiting_proof, pending_documents, status, "
                     "notes, remarks, problem, problem_notes, problem_by, problem_at, created_by, created_at, updated_at) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (data["work_date"], data["employee"], data["company_id"],
                      data["work_type"], data["work_done"],
-                     data["pending_work"], data["due_date"], data.get("due_dates",""), data.get("waiting_proof",""), data["status"],
+                     data["pending_work"], data["due_date"], data.get("due_dates",""), data.get("waiting_proof",""), data.get("pending_documents",""), data["status"],
                      data["notes"], data["remarks"], data["problem"], data["problem_notes"],
                      current_user()["username"] if data["problem"] != "No Problem" else "",
                      datetime.now().strftime("%d-%b %I:%M %p") if data["problem"] != "No Problem" else "",
@@ -937,11 +943,11 @@ def create_app(db_path=None):
                 con.execute(
                     "UPDATE work SET work_date = ?, employee = ?, "
                     "company_id = ?, work_type = ?, work_done = ?, "
-                    "pending_work = ?, due_date = ?, due_dates = ?, waiting_proof = ?, status = ?, notes = ?, "
+                    "pending_work = ?, due_date = ?, due_dates = ?, waiting_proof = ?, pending_documents = ?, status = ?, notes = ?, "
                     "remarks = ?, problem = ?, problem_notes = ?, problem_by = ?, problem_at = ?, updated_at = ? WHERE id = ?",
                     (data["work_date"], data["employee"], data["company_id"],
                      data["work_type"], data["work_done"],
-                     data["pending_work"], data["due_date"], data.get("due_dates",""), data.get("waiting_proof",""), data["status"],
+                     data["pending_work"], data["due_date"], data.get("due_dates",""), data.get("waiting_proof",""), data.get("pending_documents",""), data["status"],
                      data["notes"], data["remarks"], data["problem"], data["problem_notes"],
                      current_user()["username"] if data["problem"] != "No Problem" else "",
                      datetime.now().strftime("%d-%b %I:%M %p") if data["problem"] != "No Problem" else "",
@@ -1014,8 +1020,9 @@ def create_app(db_path=None):
         if st not in STATUSES:
             st = "Pending"
         proof = request.form.get("waiting_proof", "").strip()
-        if st == "Waiting for Client" and not proof:
-            flash("Waiting for Client: select proof - Emailed / Called / Texted. Staff keeps proof, only log it.")
+        pend_docs = request.form.get("pending_documents", "").strip()
+        if st == "Waiting for Client" and (not proof or not pend_docs):
+            flash("Waiting for Client: write pending documents and select proof - Emailed / Called / Texted. Staff keeps proof, only log it.")
             return redirect(request.referrer or url_for("dashboard"))
         con = db()
         wrow = con.execute("SELECT remarks FROM work WHERE id=?", (work_id,)).fetchone()
@@ -1024,11 +1031,11 @@ def create_app(db_path=None):
             log = f"Waiting proof: {proof} by {current_user()['username']} on {datetime.now().strftime('%d-%b %I:%M %p')} (proof with staff)."
             remarks = (remarks + " " + log).strip()
         if st != "Unassigned":
-            con.execute("UPDATE work SET status=?, waiting_proof=?, remarks=?, employee=CASE WHEN status='Unassigned' THEN ? ELSE employee END, updated_at=? WHERE id=?",
-                        (st, proof, remarks, current_user()["username"], datetime.now().isoformat(timespec="seconds"), work_id))
+            con.execute("UPDATE work SET status=?, waiting_proof=?, pending_documents=?, remarks=?, employee=CASE WHEN status='Unassigned' THEN ? ELSE employee END, updated_at=? WHERE id=?",
+                        (st, proof, pend_docs, remarks, current_user()["username"], datetime.now().isoformat(timespec="seconds"), work_id))
         else:
-            con.execute("UPDATE work SET status=?, waiting_proof=?, remarks=?, updated_at=? WHERE id=?",
-                        (st, proof, remarks, datetime.now().isoformat(timespec="seconds"), work_id))
+            con.execute("UPDATE work SET status=?, waiting_proof=?, pending_documents=?, remarks=?, updated_at=? WHERE id=?",
+                        (st, proof, pend_docs, remarks, datetime.now().isoformat(timespec="seconds"), work_id))
         con.commit()
         flash("Status updated to " + st + ".")
         return redirect(request.referrer or url_for("dashboard"))
