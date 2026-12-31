@@ -749,9 +749,9 @@ def create_app(db_path=None):
       </select>
       <label>Problem Notes (write problem here, Narayan sir will see)</label>
       <textarea name="problem_notes" class="notes" placeholder="Example: URGENT - client documents not received, portal error...">{{ w.problem_notes }}</textarea>
-      <details><summary style="font-size:18px;padding:12px;cursor:pointer"><b>More details (due date, status, remarks) - tap to open</b></summary>
-      <label>Due Date</label>
+      <label>Due Date (optional - leave blank if no due date)</label>
       <input type="date" name="due_date" value="{{ w.due_date }}">
+      <details><summary style="font-size:18px;padding:12px;cursor:pointer"><b>More details (status, remarks) - tap to open</b></summary>
       <label>Status</label>
       <select name="status">
         {% for s in statuses %}
