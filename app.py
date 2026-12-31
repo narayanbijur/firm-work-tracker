@@ -43,8 +43,14 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 PROBLEMS = ["No Problem", "URGENT", "Waiting for Client Documents", "Client Not Responding", "Portal Not Working", "Data Mismatch", "Payment / Fees Issue", "Other Problem"]
-WORK_TYPES = ["GST", "ITR", "TDS", "Audit", "Accounting", "ROC/MCA",
-              "Notice Reply", "Registration", "Other"]
+WORK_TYPES = ["Company Registration", "Data Entry", "GST Annual Returns",
+              "GST Appeals", "GST Monthly Return", "GST Notice Reply",
+              "GST Quarterly Return", "GST Registration",
+              "Income Tax Appeals", "Income Tax Notice Reply",
+              "Income Tax Return", "Partnership Registration",
+              "Profession Tax Annual Return Filing",
+              "Profession Tax Registration", "ROC Return",
+              "TDS Quarterly Return", "Other"]
 STATUSES = ["Unassigned", "Pending", "In Progress", "Done", "Waiting for Client"]
 ADMIN_USERNAME = "admin"
 ADMIN_DEFAULT_PASSWORD = "change-me-123"
@@ -849,7 +855,7 @@ def create_app(db_path=None):
         blank = {"work_date": today_str(),
                  "employee": current_user()["username"],
                  "company_id": int(request.args["company_id"]) if request.args.get("company_id","").isdigit() else None,
-                 "work_type": request.args.get("work_type") if request.args.get("work_type") in WORK_TYPES else "GST",
+                 "work_type": request.args.get("work_type") if request.args.get("work_type") in WORK_TYPES else "Data Entry",
                  "work_done": "", "pending_work": "",
                  "due_date": "", "status": "Unassigned" if request.args.get("pool") else "Pending", "notes": "",
                  "remarks": "", "problem": "No Problem", "problem_notes": ""}
