@@ -332,9 +332,9 @@ WORK_CARD = """
       <button class="btn green small" type="submit">Mark Done</button></form>
     {% endif %}
     <a class="btn small" href="{{ url_for('work_edit', work_id=w.id) }}">Edit / Reassign</a>
-    <form method="post" action="{{ url_for('work_delete', work_id=w.id) }}"
+    {% if user and user.role == 'admin' %}<form method="post" action="{{ url_for('work_delete', work_id=w.id) }}"
           onsubmit="return confirm('Delete this work entry?')">
-      <button class="btn red small" type="submit">Delete</button></form>
+      <button class="btn red small" type="submit">Delete</button></form>{% endif %}
   </div>
 </div>
 """
@@ -1006,6 +1006,8 @@ def create_app(db_path=None):
     @app.route("/work/<int:work_id>/delete", methods=["POST"])
     @login_required
     def work_delete(work_id):
+        if not is_admin():
+            abort(403)
         get_work_or_404(work_id)
         con = db()
         con.execute("DELETE FROM work WHERE id = ?", (work_id,))
