@@ -301,6 +301,12 @@ WORK_CARD = """
   {% endif %}
   {% if w.problem and w.problem != 'No Problem' %}<div style="background:#fde8e8;border:2px solid #c0392b;border-radius:8px;padding:12px;margin:10px 0"><strong style="color:#8b1a1a">⚠ PROBLEM: {{ w.problem }}</strong>{% if w.problem_notes %}<br>{{ w.problem_notes }}{% endif %}<form method="post" action="{{ url_for('work_problem_solved', work_id=w.id) }}"><button class="btn green small" type="submit">✓ Mark Problem Solved</button></form></div>{% endif %}
   {% if w.remarks %}<p class="muted"><strong>Remarks:</strong> {{ w.remarks }}</p>{% endif %}
+  <form method="post" action="{{ url_for('work_status', work_id=w.id) }}" class="row">
+    <select name="status" style="width:auto;flex:1">
+      {% for st in ["Unassigned","Pending","In Progress","Waiting for Client","Done"] %}<option {{ 'selected' if w.status==st else '' }}>{{ st }}</option>{% endfor %}
+    </select>
+    <button class="btn small" type="submit">Update Status</button>
+  </form>
   <details><summary style="padding:10px;cursor:pointer"><b>⚠ Problem? Tap here - instant</b></summary>
     <form method="post" action="{{ url_for('work_problem', work_id=w.id) }}">
       <select name="problem">
@@ -957,6 +963,24 @@ def create_app(db_path=None):
                     (remarks, datetime.now().isoformat(timespec="seconds"), work_id))
         con.commit()
         flash("Problem marked solved and removed from Problems list.")
+        return redirect(request.referrer or url_for("dashboard"))
+
+    @app.route("/work/<int:work_id>/status", methods=["POST"])
+    @login_required
+    def work_status(work_id):
+        get_work_or_404(work_id)
+        st = request.form.get("status", "Pending")
+        if st not in STATUSES:
+            st = "Pending"
+        con = db()
+        if st != "Unassigned":
+            con.execute("UPDATE work SET status=?, employee=CASE WHEN status='Unassigned' THEN ? ELSE employee END, updated_at=? WHERE id=?",
+                        (st, current_user()["username"], datetime.now().isoformat(timespec="seconds"), work_id))
+        else:
+            con.execute("UPDATE work SET status=?, updated_at=? WHERE id=?",
+                        (st, datetime.now().isoformat(timespec="seconds"), work_id))
+        con.commit()
+        flash("Status updated to " + st + ".")
         return redirect(request.referrer or url_for("dashboard"))
 
     @app.route("/work/<int:work_id>/delete", methods=["POST"])
