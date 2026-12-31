@@ -876,12 +876,14 @@ def create_app(db_path=None):
                 con.insert(
                     "INSERT INTO work (work_date, employee, company_id, "
                     "work_type, work_done, pending_work, due_date, status, "
-                    "notes, remarks, problem, problem_notes, created_by, created_at, updated_at) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    "notes, remarks, problem, problem_notes, problem_by, problem_at, created_by, created_at, updated_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (data["work_date"], data["employee"], data["company_id"],
                      data["work_type"], data["work_done"],
                      data["pending_work"], data["due_date"], data["status"],
                      data["notes"], data["remarks"], data["problem"], data["problem_notes"],
+                     current_user()["username"] if data["problem"] != "No Problem" else "",
+                     datetime.now().strftime("%d-%b %I:%M %p") if data["problem"] != "No Problem" else "",
                      current_user()["username"], now, now))
                 con.commit()
                 flash("Work saved at " + datetime.now().strftime("%I:%M %p") + ".")
@@ -911,11 +913,14 @@ def create_app(db_path=None):
                     "UPDATE work SET work_date = ?, employee = ?, "
                     "company_id = ?, work_type = ?, work_done = ?, "
                     "pending_work = ?, due_date = ?, status = ?, notes = ?, "
-                    "remarks = ?, problem = ?, problem_notes = ?, updated_at = ? WHERE id = ?",
+                    "remarks = ?, problem = ?, problem_notes = ?, problem_by = ?, problem_at = ?, updated_at = ? WHERE id = ?",
                     (data["work_date"], data["employee"], data["company_id"],
                      data["work_type"], data["work_done"],
                      data["pending_work"], data["due_date"], data["status"],
-                     data["notes"], data["remarks"], data["problem"], data["problem_notes"], now, work_id))
+                     data["notes"], data["remarks"], data["problem"], data["problem_notes"],
+                     current_user()["username"] if data["problem"] != "No Problem" else "",
+                     datetime.now().strftime("%d-%b %I:%M %p") if data["problem"] != "No Problem" else "",
+                     now, work_id))
                 con.commit()
                 flash("Work updated at " + datetime.now().strftime("%I:%M %p") + ".")
                 if request.form.get("save_action") == "save_add":
