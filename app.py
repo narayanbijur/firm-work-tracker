@@ -84,6 +84,9 @@ class Con:
     def commit(self):
         self.raw.commit()
 
+    def rollback(self):
+        self.raw.rollback()
+
     def close(self):
         self.raw.close()
 
@@ -150,7 +153,7 @@ def init_db(con):
         con.execute(stmt)
     for col, ddl in [("problem", "TEXT NOT NULL DEFAULT 'No Problem'"), ("problem_notes", "TEXT NOT NULL DEFAULT ''")]:
         try:
-            con.execute(f"ALTER TABLE work ADD COLUMN {col} {ddl}")
+            con.execute(f"ALTER TABLE work ADD COLUMN IF NOT EXISTS {col} {ddl}" if con.is_pg else f"ALTER TABLE work ADD COLUMN {col} {ddl}")
             con.commit()
         except Exception:
             try: con.rollback()
