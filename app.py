@@ -1036,7 +1036,7 @@ def create_app(db_path=None):
         {% for w in works %}""" + WORK_CARD + """{% else %}
         <div class="card">No work recorded for this company yet.</div>
         {% endfor %}
-        """, c=company, works=works, work_types=WORK_TYPES)
+        """, c=company, works=works, work_types=all_work_types())
 
     @app.route("/companies/<int:company_id>/edit", methods=["GET", "POST"])
     @login_required
