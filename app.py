@@ -632,17 +632,30 @@ def create_app(db_path=None):
                     days = None
                 items.append({"company": w["company_name"], "work": work_name, "due": d, "days": days, "employee": w["employee"], "status": w["status"]})
         items.sort(key=lambda x: x["due"])
+        overdue_items = [i for i in items if i["days"] is not None and i["days"] < 0]
+        upcoming_items = [i for i in items if i["days"] is None or i["days"] >= 0]
         return page("Due - Days Left", """
         <h1>Due - Days Left</h1>
+        <div class="kpis"><div class="kpi red"><div class="n">{{ overdue_items|length }}</div>Overdue</div>
+        <div class="kpi"><div class="n">{{ upcoming_items|length }}</div>Due / Upcoming</div></div>
+        <h2 style="color:#8b1a1a">Overdue</h2>
+        <div class="card" style="border:3px solid #c0392b;background:#fde8e8"><table>
+        <tr><th>Company</th><th>Work</th><th>Due Date</th><th>Days</th><th>Employee</th><th>Status</th></tr>
+        {% for i in overdue_items %}
+        <tr><td><b>{{ i.company }}</b></td><td>{{ i.work }}</td><td>{{ i.due }}</td>
+        <td><b style="color:#c0392b">{{ -i.days }} days overdue</b></td><td>{{ i.employee }}</td><td>{{ i.status }}</td></tr>
+        {% else %}<tr><td colspan="6">No overdue work. Good.</td></tr>{% endfor %}
+        </table></div>
+        <h2>Due / Upcoming</h2>
         <div class="card"><table>
         <tr><th>Company</th><th>Work</th><th>Due Date</th><th>Days Left</th><th>Employee</th><th>Status</th></tr>
-        {% for i in items %}
+        {% for i in upcoming_items %}
         <tr><td><b>{{ i.company }}</b></td><td>{{ i.work }}</td><td>{{ i.due }}</td>
         <td>{% if i.days is none %}-{% elif i.days < 0 %}<b style="color:#c0392b">{{ -i.days }} days overdue</b>{% elif i.days == 0 %}<b style="color:#c0392b">Due today</b>{% else %}<b>{{ i.days }} days left</b>{% endif %}</td>
         <td>{{ i.employee }}</td><td>{{ i.status }}</td></tr>
         {% else %}<tr><td colspan="6">No due dates.</td></tr>{% endfor %}
         </table></div>
-        """, items=items)
+        """, items=items, overdue_items=overdue_items, upcoming_items=upcoming_items)
 
     @app.route("/work")
     @login_required
