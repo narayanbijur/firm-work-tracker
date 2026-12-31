@@ -706,7 +706,7 @@ def create_app(db_path=None):
       <label>Or add new company (type name here)</label>
       <input name="new_company" placeholder="New company name, if not in list">
       <label>Proprietor / Partner / Director Name *</label>
-      <input name="new_company_owner" placeholder="Proprietor / Partner / Director name - compulsory" required>
+      <input name="new_company_owner" placeholder="Proprietor / Partner / Director name - compulsory for new company">
       <label>Select Work / Task (tap one)</label>
       <div id="work_type_buttons">
         {% for t in work_types %}
