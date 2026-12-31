@@ -354,6 +354,11 @@ def create_app(db_path=None):
             "SELECT * FROM companies ORDER BY name").fetchall()
         return [dict(r) for r in rows]
 
+    def all_work_types():
+        rows = db().execute("SELECT DISTINCT work_type FROM work").fetchall()
+        extra = sorted(set(r["work_type"] for r in rows if r["work_type"] and r["work_type"] not in WORK_TYPES))
+        return WORK_TYPES[:-1] + extra + ["Other"]
+
     def enrich(rows):
         out = []
         for r in rows:
@@ -619,7 +624,7 @@ def create_app(db_path=None):
         <div class="card">No work found.</div>{% endfor %}
         """, tab=tab, works=works, users=staff_usernames(),
             companies=visible_companies(), statuses=STATUSES,
-            work_types=WORK_TYPES,
+            work_types=all_work_types(),
             f={"date": f_date, "employee": f_employee, "company": f_company,
                "status": f_status, "work_type": f_type, "search": f_search})
 
@@ -663,6 +668,8 @@ def create_app(db_path=None):
         </label>
         {% endfor %}
       </div>
+      <label>Or add new work / task here (type your own)</label>
+      <input name="new_work_type" placeholder="Example: Bank reconciliation, PF, ESI, Loan work">
       <label>1. Work Done</label>
       <textarea name="work_done">{{ w.work_done }}</textarea>
       <label>2. Pending Work</label>
@@ -699,9 +706,8 @@ def create_app(db_path=None):
     def read_work_form(existing=None):
         """Validate the work form. Returns (data dict, error or None)."""
         form = request.form
-        work_type = form.get("work_type", "Other")
-        if work_type not in WORK_TYPES:
-            work_type = "Other"
+        work_type = form.get("new_work_type", "").strip() or form.get("work_type", "Other")
+        work_type = work_type[:60]
         notes = form.get("notes", "").strip()
         if work_type == "Other" and not notes:
             return None, ("Notes is compulsory when Work Type is Other. "
@@ -785,7 +791,7 @@ def create_app(db_path=None):
                 return redirect(url_for("work_list", tab="today"))
         return page("Add Work", WORK_FORM, heading="Add Today's Work",
                     w=blank, users=staff_usernames(),
-                    companies=visible_companies(), work_types=WORK_TYPES,
+                    companies=visible_companies(), work_types=all_work_types(),
                     statuses=STATUSES)
 
     @app.route("/work/<int:work_id>/edit", methods=["GET", "POST"])
@@ -815,7 +821,7 @@ def create_app(db_path=None):
                 return redirect(url_for("work_list", tab="all"))
         return page("Edit Work", WORK_FORM, heading="Edit Work", w=w,
                     users=staff_usernames(), companies=visible_companies(),
-                    work_types=WORK_TYPES, statuses=STATUSES)
+                    work_types=all_work_types(), statuses=STATUSES)
 
     @app.route("/work/<int:work_id>/done", methods=["POST"])
     @login_required
