@@ -459,6 +459,8 @@ def create_app(db_path=None):
             "overdue": count("w.status != 'Done' AND w.due_date != '' "
                              "AND w.due_date < ?", (today,)),
             "waiting": count("w.status = 'Waiting for Client'"),
+            "problems": count("w.status != 'Done' AND w.problem != 'No Problem' AND w.problem != ''"),
+            "urgent": count("w.status != 'Done' AND w.problem = 'URGENT'"),
         }
         employee_pending = []
         if is_admin():
@@ -470,6 +472,9 @@ def create_app(db_path=None):
         # Latest entries, notes shown prominently (not hidden).
         recent = fetch_work(scope, params,
                             order="w.work_date DESC, w.id DESC")[:10]
+        problems_list = fetch_work(
+            (scope + " AND " if scope else "") + "w.status != 'Done' AND w.problem != 'No Problem' AND w.problem != ''",
+            params, order="CASE WHEN w.problem='URGENT' THEN 0 ELSE 1 END, w.due_date")[:20]
         my_pending = fetch_work(
             (scope + " AND " if scope else "") + "w.status != 'Done'",
             params, order="w.due_date, w.work_date")[:20]
@@ -482,6 +487,8 @@ def create_app(db_path=None):
           <div class="kpi red"><div class="n">{{ k.overdue }}</div>Overdue</div>
           <div class="kpi purple"><div class="n">{{ k.waiting }}</div>
             Waiting for Client</div>
+          <div class="kpi red"><div class="n">{{ k.problems }}</div>
+            Problems ({{ k.urgent }} Urgent)</div>
         </div>
         <p><a class="btn gold" href="{{ url_for('work_new') }}">
           + Add Today's Work</a></p>
@@ -494,6 +501,9 @@ def create_app(db_path=None):
           {% endfor %}
         </table></div>
         {% endif %}
+        <h2 style="color:#8b1a1a">⚠ Problems / Urgent - solve these</h2>
+        {% for w in problems_list %}""" + WORK_CARD + """{% else %}
+        <div class="card">No problems. Good.</div>{% endfor %}
         <h2>My Pending Work - carry forward till Done</h2>
         {% for w in my_pending %}""" + WORK_CARD + """{% else %}
         <div class="card">No pending work. Good.</div>{% endfor %}
@@ -501,7 +511,7 @@ def create_app(db_path=None):
         {% for w in recent %}""" + WORK_CARD + """{% else %}
         <div class="card">No work entries yet.</div>{% endfor %}
         """, k=kpis, today=today, employee_pending=employee_pending,
-            recent=recent, my_pending=my_pending)
+            recent=recent, my_pending=my_pending, problems_list=problems_list)
 
 
     @app.route("/report")
