@@ -1097,6 +1097,8 @@ def create_app(db_path=None):
         if proof:
             log = f"Waiting proof: {proof} by {current_user()['username']} on {datetime.now().strftime('%d-%b %I:%M %p')} (proof with staff)."
             remarks = (remarks + " " + log).strip()
+        status_log = f"[{datetime.now().strftime('%d-%b %I:%M %p')}] {current_user()['username']} set status: {st}."
+        remarks = (remarks + " " + status_log).strip()
         if st != "Unassigned":
             con.execute("UPDATE work SET status=?, waiting_proof=?, pending_documents=?, remarks=?, employee=CASE WHEN status='Unassigned' THEN ? ELSE employee END, updated_at=? WHERE id=?",
                         (st, proof, pend_docs, remarks, current_user()["username"], datetime.now().isoformat(timespec="seconds"), work_id))
