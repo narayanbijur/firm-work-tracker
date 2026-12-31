@@ -145,6 +145,8 @@ SCHEMA = [
         remarks TEXT NOT NULL DEFAULT '',
         problem TEXT NOT NULL DEFAULT 'No Problem',
         problem_notes TEXT NOT NULL DEFAULT '',
+        problem_by TEXT NOT NULL DEFAULT '',
+        problem_at TEXT NOT NULL DEFAULT '',
         created_by TEXT NOT NULL DEFAULT '',
         created_at TEXT NOT NULL DEFAULT '',
         updated_at TEXT NOT NULL DEFAULT ''
@@ -164,7 +166,7 @@ def init_db(con):
     except Exception:
         try: con.rollback()
         except Exception: pass
-    for col, ddl in [("problem", "TEXT NOT NULL DEFAULT 'No Problem'"), ("problem_notes", "TEXT NOT NULL DEFAULT ''")]:
+    for col, ddl in [("problem", "TEXT NOT NULL DEFAULT 'No Problem'"), ("problem_notes", "TEXT NOT NULL DEFAULT ''"), ("problem_by", "TEXT NOT NULL DEFAULT ''"), ("problem_at", "TEXT NOT NULL DEFAULT ''")]:
         try:
             con.execute(f"ALTER TABLE work ADD COLUMN IF NOT EXISTS {col} {ddl}" if con.is_pg else f"ALTER TABLE work ADD COLUMN {col} {ddl}")
             con.commit()
@@ -305,7 +307,7 @@ WORK_CARD = """
   {% if w.notes %}
   <div class="notes-box"><div class="notes-title">Notes</div>{{ w.notes }}</div>
   {% endif %}
-  {% if w.problem and w.problem != 'No Problem' %}<div style="background:#fde8e8;border:2px solid #c0392b;border-radius:8px;padding:12px;margin:10px 0"><strong style="color:#8b1a1a">⚠ PROBLEM: {{ w.problem }}</strong>{% if w.problem_notes %}<br>{{ w.problem_notes }}{% endif %}<form method="post" action="{{ url_for('work_problem_solved', work_id=w.id) }}"><button class="btn green small" type="submit">✓ Mark Problem Solved</button></form></div>{% endif %}
+  {% if w.problem and w.problem != 'No Problem' %}<div style="background:#fde8e8;border:2px solid #c0392b;border-radius:8px;padding:12px;margin:10px 0"><strong style="color:#8b1a1a">⚠ PROBLEM: {{ w.problem }}</strong>{% if w.problem_notes %}<br>{{ w.problem_notes }}{% endif %}{% if w.problem_by %}<br><b>Reported by: {{ w.problem_by }}{% if w.problem_at %} at {{ w.problem_at }}{% endif %}</b>{% endif %}<form method="post" action="{{ url_for('work_problem_solved', work_id=w.id) }}"><button class="btn green small" type="submit">✓ Mark Problem Solved</button></form></div>{% endif %}
   {% if w.remarks %}<p class="muted"><strong>Remarks:</strong> {{ w.remarks }}</p>{% endif %}
   <form method="post" action="{{ url_for('work_status', work_id=w.id) }}" class="row">
     <select name="status" style="width:auto;flex:1">
@@ -951,8 +953,11 @@ def create_app(db_path=None):
     def work_problem(work_id):
         get_work_or_404(work_id)
         con = db()
-        con.execute("UPDATE work SET problem=?, problem_notes=?, updated_at=? WHERE id=?",
-                    (request.form.get("problem","No Problem"), request.form.get("problem_notes","").strip(),
+        prob = request.form.get("problem","No Problem")
+        con.execute("UPDATE work SET problem=?, problem_notes=?, problem_by=?, problem_at=?, updated_at=? WHERE id=?",
+                    (prob, request.form.get("problem_notes","").strip(),
+                     current_user()["username"] if prob != "No Problem" else "",
+                     datetime.now().strftime("%d-%b %I:%M %p") if prob != "No Problem" else "",
                      datetime.now().isoformat(timespec="seconds"), work_id))
         con.commit()
         flash("Problem saved. Narayan sir will see it on dashboard.")
@@ -965,7 +970,7 @@ def create_app(db_path=None):
         con = db()
         hist = f"Problem solved ({w['problem']}: {w['problem_notes']}) by {current_user()['username']} on {today_str()}."
         remarks = ((w["remarks"] or "") + " " + hist).strip()
-        con.execute("UPDATE work SET problem='No Problem', problem_notes='', remarks=?, updated_at=? WHERE id=?",
+        con.execute("UPDATE work SET problem='No Problem', problem_notes='', problem_by='', problem_at='', remarks=?, updated_at=? WHERE id=?",
                     (remarks, datetime.now().isoformat(timespec="seconds"), work_id))
         con.commit()
         flash("Problem marked solved and removed from Problems list.")
