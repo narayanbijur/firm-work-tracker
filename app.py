@@ -285,7 +285,7 @@ WORK_CARD = """
     <form method="post" action="{{ url_for('work_done', work_id=w.id) }}">
       <button class="btn green small" type="submit">Mark Done</button></form>
     {% endif %}
-    <a class="btn small" href="{{ url_for('work_edit', work_id=w.id) }}">Edit</a>
+    <a class="btn small" href="{{ url_for('work_edit', work_id=w.id) }}">Edit / Reassign</a>
     <form method="post" action="{{ url_for('work_delete', work_id=w.id) }}"
           onsubmit="return confirm('Delete this work entry?')">
       <button class="btn red small" type="submit">Delete</button></form>
@@ -647,8 +647,7 @@ def create_app(db_path=None):
       </div>
       <label>Date</label>
       <input type="date" name="work_date" value="{{ w.work_date }}" required>
-      {% if user.role == 'admin' %}
-      <label>Assign to Employee</label>
+      <label>Assign / Reassign to Employee</label>
       <select name="employee">
         {% for u in users %}
         <option value="{{ u.username }}"
@@ -656,7 +655,6 @@ def create_app(db_path=None):
           {{ u.display_name or u.username }} ({{ u.username }})</option>
         {% endfor %}
       </select>
-      {% endif %}
       <label>Company Name</label>
       <select name="company_id">
         <option value="">-- Select company --</option>
@@ -722,7 +720,7 @@ def create_app(db_path=None):
         status = form.get("status", "Pending")
         if status not in STATUSES:
             status = "Pending"
-        if is_admin():
+        if is_admin() or existing is not None:
             employee = form.get("employee", "").strip() \
                 or current_user()["username"]
         else:
@@ -818,6 +816,9 @@ def create_app(db_path=None):
                 flash(error, "error")
             else:
                 now = datetime.now().isoformat(timespec="seconds")
+                if data["employee"] != w["employee"]:
+                    hist = f"Reassigned from {w['employee']} to {data['employee']} by {current_user()['username']} on {today_str()}."
+                    data["remarks"] = (data["remarks"] + " " + hist).strip()
                 con = db()
                 con.execute(
                     "UPDATE work SET work_date = ?, employee = ?, "
