@@ -42,6 +42,7 @@ from flask import (Flask, Response, abort, flash, g, redirect,
 from werkzeug.security import check_password_hash, generate_password_hash
 
 BASE = os.path.dirname(os.path.abspath(__file__))
+PROBLEMS = ["No Problem", "URGENT", "Waiting for Client Documents", "Client Not Responding", "Portal Not Working", "Data Mismatch", "Payment / Fees Issue", "Other Problem"]
 WORK_TYPES = ["GST", "ITR", "TDS", "Audit", "Accounting", "ROC/MCA",
               "Notice Reply", "Registration", "Other"]
 STATUSES = ["Pending", "In Progress", "Done", "Waiting for Client"]
@@ -132,6 +133,8 @@ SCHEMA = [
         status TEXT NOT NULL DEFAULT 'Pending',
         notes TEXT NOT NULL DEFAULT '',
         remarks TEXT NOT NULL DEFAULT '',
+        problem TEXT NOT NULL DEFAULT 'No Problem',
+        problem_notes TEXT NOT NULL DEFAULT '',
         created_by TEXT NOT NULL DEFAULT '',
         created_at TEXT NOT NULL DEFAULT '',
         updated_at TEXT NOT NULL DEFAULT ''
@@ -145,6 +148,13 @@ def init_db(con):
             stmt = stmt.replace("INTEGER PRIMARY KEY AUTOINCREMENT",
                                 "SERIAL PRIMARY KEY")
         con.execute(stmt)
+    for col, ddl in [("problem", "TEXT NOT NULL DEFAULT 'No Problem'"), ("problem_notes", "TEXT NOT NULL DEFAULT ''")]:
+        try:
+            con.execute(f"ALTER TABLE work ADD COLUMN {col} {ddl}")
+            con.commit()
+        except Exception:
+            try: con.rollback()
+            except Exception: pass
     row = con.execute("SELECT COUNT(*) AS n FROM users").fetchone()
     if row["n"] == 0:
         con.execute(
@@ -279,6 +289,7 @@ WORK_CARD = """
   {% if w.notes %}
   <div class="notes-box"><div class="notes-title">Notes</div>{{ w.notes }}</div>
   {% endif %}
+  {% if w.problem and w.problem != 'No Problem' %}<div style="background:#fde8e8;border:2px solid #c0392b;border-radius:8px;padding:12px;margin:10px 0"><strong style="color:#8b1a1a">⚠ PROBLEM: {{ w.problem }}</strong>{% if w.problem_notes %}<br>{{ w.problem_notes }}{% endif %}</div>{% endif %}
   {% if w.remarks %}<p class="muted"><strong>Remarks:</strong> {{ w.remarks }}</p>{% endif %}
   <div class="row">
     {% if w.status != 'Done' %}
@@ -511,7 +522,7 @@ def create_app(db_path=None):
           <b>Done today:</b> {{ works|selectattr('status','equalto','Done')|list|length }} |
           <b>Entries today:</b> {{ works|length }} |
           <b>Total pending:</b> {{ pending|length }} |
-          <b>Overdue:</b> {{ overdue|length }}
+          <b>Overdue:</b> {{ overdue|length }} | <b style='color:#8b1a1a'>Problems/Urgent:</b> {{ pending|selectattr('problem','ne','No Problem')|list|length }}
         </div>
         <h2>Who has not entered work today</h2>
         <div class="card">{% for u in not_entered %}{{ u.display_name or u.username }}<br>{% else %}All staff entered work today.{% endfor %}</div>
@@ -683,6 +694,12 @@ def create_app(db_path=None):
         <span id="notes_required" class="muted"></span></label>
       <textarea name="notes" class="notes"
         placeholder="Write full details here. Compulsory if Work Type is Other.">{{ w.notes }}</textarea>
+      <label>Problem? (select if any)</label>
+      <select name="problem">
+        {% for pr in problems %}<option {{ 'selected' if w.problem == pr else '' }}>{{ pr }}</option>{% endfor %}
+      </select>
+      <label>Problem Notes (write problem here, Narayan sir will see)</label>
+      <textarea name="problem_notes" class="notes" placeholder="Example: URGENT - client documents not received, portal error...">{{ w.problem_notes }}</textarea>
       <details><summary style="font-size:18px;padding:12px;cursor:pointer"><b>More details (due date, status, remarks) - tap to open</b></summary>
       <label>Due Date</label>
       <input type="date" name="due_date" value="{{ w.due_date }}">
@@ -754,6 +771,8 @@ def create_app(db_path=None):
             "status": status,
             "notes": notes,
             "remarks": form.get("remarks", "").strip(),
+            "problem": form.get("problem", "No Problem").strip() or "No Problem",
+            "problem_notes": form.get("problem_notes", "").strip(),
         }
         return data, None
 
@@ -773,7 +792,7 @@ def create_app(db_path=None):
                  "work_type": request.args.get("work_type") if request.args.get("work_type") in WORK_TYPES else "GST",
                  "work_done": "", "pending_work": "",
                  "due_date": "", "status": "Pending", "notes": "",
-                 "remarks": ""}
+                 "remarks": "", "problem": "No Problem", "problem_notes": ""}
         if request.method == "POST":
             data, error = read_work_form()
             if error:
@@ -789,12 +808,12 @@ def create_app(db_path=None):
                 con.insert(
                     "INSERT INTO work (work_date, employee, company_id, "
                     "work_type, work_done, pending_work, due_date, status, "
-                    "notes, remarks, created_by, created_at, updated_at) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    "notes, remarks, problem, problem_notes, created_by, created_at, updated_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (data["work_date"], data["employee"], data["company_id"],
                      data["work_type"], data["work_done"],
                      data["pending_work"], data["due_date"], data["status"],
-                     data["notes"], data["remarks"],
+                     data["notes"], data["remarks"], data["problem"], data["problem_notes"],
                      current_user()["username"], now, now))
                 con.commit()
                 flash("Work saved at " + datetime.now().strftime("%I:%M %p") + ".")
@@ -804,7 +823,7 @@ def create_app(db_path=None):
         return page("Add Work", WORK_FORM, heading=("Assign Task to Employee" if request.args.get("assign") else "Add Today's Work"),
                     w=blank, users=staff_usernames(),
                     companies=visible_companies(), work_types=all_work_types(),
-                    statuses=STATUSES)
+                    statuses=STATUSES, problems=PROBLEMS)
 
     @app.route("/work/<int:work_id>/edit", methods=["GET", "POST"])
     @login_required
@@ -824,11 +843,11 @@ def create_app(db_path=None):
                     "UPDATE work SET work_date = ?, employee = ?, "
                     "company_id = ?, work_type = ?, work_done = ?, "
                     "pending_work = ?, due_date = ?, status = ?, notes = ?, "
-                    "remarks = ?, updated_at = ? WHERE id = ?",
+                    "remarks = ?, problem = ?, problem_notes = ?, updated_at = ? WHERE id = ?",
                     (data["work_date"], data["employee"], data["company_id"],
                      data["work_type"], data["work_done"],
                      data["pending_work"], data["due_date"], data["status"],
-                     data["notes"], data["remarks"], now, work_id))
+                     data["notes"], data["remarks"], data["problem"], data["problem_notes"], now, work_id))
                 con.commit()
                 flash("Work updated at " + datetime.now().strftime("%I:%M %p") + ".")
                 if request.form.get("save_action") == "save_add":
@@ -836,7 +855,7 @@ def create_app(db_path=None):
                 return redirect(url_for("work_list", tab="all"))
         return page("Edit Work", WORK_FORM, heading="Edit Work", w=w,
                     users=staff_usernames(), companies=visible_companies(),
-                    work_types=all_work_types(), statuses=STATUSES)
+                    work_types=all_work_types(), statuses=STATUSES, problems=PROBLEMS)
 
     @app.route("/work/<int:work_id>/done", methods=["POST"])
     @login_required
