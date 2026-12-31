@@ -474,6 +474,12 @@ def create_app(db_path=None):
             "problems": count("w.status != 'Done' AND w.problem != 'No Problem' AND w.problem != ''"),
             "urgent": count("w.status != 'Done' AND w.problem = 'URGENT'"),
         }
+        duplicates = []
+        if is_admin():
+            rows = db().execute("SELECT lower(name) AS n, COUNT(*) AS c FROM companies GROUP BY lower(name) HAVING COUNT(*) > 1").fetchall()
+            duplicates = [dict(r) for r in rows]
+            rows2 = db().execute("SELECT gstin AS n, COUNT(*) AS c FROM companies WHERE gstin != '' GROUP BY gstin HAVING COUNT(*) > 1").fetchall()
+            duplicates += [{"n": "GSTIN " + r["n"], "c": r["c"]} for r in rows2]
         employee_pending = []
         if is_admin():
             rows = db().execute(
@@ -502,6 +508,7 @@ def create_app(db_path=None):
           <div class="kpi red"><div class="n">{{ k.problems }}</div>
             Problems ({{ k.urgent }} Urgent)</div>
         </div>
+        {% if duplicates %}<div style="background:#fde8e8;border:2px solid #c0392b;border-radius:8px;padding:12px;margin:10px 0"><strong>⚠ Duplicate companies found:</strong>{% for d in duplicates %}<br>{{ d.n }} - {{ d.c }} times{% endfor %}<br>Please check Companies list and remove/merge duplicate.</div>{% endif %}
         <p><a class="btn gold" href="{{ url_for('work_new') }}">
           + Add Today's Work</a></p>
         {% if employee_pending %}
@@ -523,7 +530,7 @@ def create_app(db_path=None):
         {% for w in recent %}""" + WORK_CARD + """{% else %}
         <div class="card">No work entries yet.</div>{% endfor %}
         """, k=kpis, today=today, employee_pending=employee_pending,
-            recent=recent, my_pending=my_pending, problems_list=problems_list)
+            recent=recent, my_pending=my_pending, problems_list=problems_list, duplicates=duplicates)
 
 
     @app.route("/report")
@@ -1009,7 +1016,8 @@ def create_app(db_path=None):
                      data["contact"], data["assigned_to"],
                      current_user()["username"]))
                 con.commit()
-                flash("Company added.")
+                dup = db().execute("SELECT COUNT(*) AS n FROM companies WHERE lower(name)=lower(?)", (data["name"],)).fetchone()["n"]
+                flash("Company added." + (" WARNING: Duplicate company name already exists!" if dup > 1 else ""))
                 return redirect(url_for("company_detail", company_id=cid))
         return page("Add Company", COMPANY_FORM, heading="Add Company",
                     c=blank, users=staff_usernames())
