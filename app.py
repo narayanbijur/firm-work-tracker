@@ -348,16 +348,10 @@ def create_app(db_path=None):
         return [dict(r) for r in rows]
 
     def visible_companies():
-        """Admin: all. Staff: assigned to them, or companies they worked on."""
-        if is_admin():
-            rows = db().execute(
-                "SELECT * FROM companies ORDER BY name").fetchall()
-        else:
-            me = current_user()["username"]
-            rows = db().execute(
-                "SELECT * FROM companies WHERE assigned_to = ? OR id IN "
-                "(SELECT company_id FROM work WHERE employee = ?) "
-                "ORDER BY name", (me, me)).fetchall()
+        """All staff can see/click all companies to select work.
+        Work entries themselves remain own-only for staff."""
+        rows = db().execute(
+            "SELECT * FROM companies ORDER BY name").fetchall()
         return [dict(r) for r in rows]
 
     def enrich(rows):
