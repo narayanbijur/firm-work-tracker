@@ -511,7 +511,7 @@ def create_app(db_path=None):
             "problems": count("w.status != 'Done' AND w.problem != 'No Problem' AND w.problem != ''"),
             "urgent": count("w.status != 'Done' AND w.problem = 'URGENT'"),
             "pool": db().execute("SELECT COUNT(*) AS n FROM work WHERE status='Unassigned'").fetchone()["n"],
-            "due": count("w.status != 'Done' AND (w.due_date != '' OR w.due_dates != '')"),
+            "due": count("w.status != 'Done' AND w.due_date != '' AND w.due_date >= ?", (today,)),
         }
         duplicates = []
         if is_admin():
@@ -633,7 +633,7 @@ def create_app(db_path=None):
                     days = None
                 items.append({"company": w["company_name"], "work": work_name, "due": d, "days": days, "employee": w["employee"], "status": w["status"]})
         items.sort(key=lambda x: x["due"])
-        overdue_items = [i for i in items if i["days"] is not None and i["days"] < 0]
+        overdue_items = []
         upcoming_items = [i for i in items if i["days"] is None or i["days"] >= 0]
         return page("Due - Days Left", """
         <h1>Due - Days Left</h1>
