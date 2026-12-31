@@ -458,6 +458,9 @@ def create_app(db_path=None):
         # Latest entries, notes shown prominently (not hidden).
         recent = fetch_work(scope, params,
                             order="w.work_date DESC, w.id DESC")[:10]
+        my_pending = fetch_work(
+            (scope + " AND " if scope else "") + "w.status != 'Done'",
+            params, order="w.due_date, w.work_date")[:20]
         return page("Dashboard", """
         <h1>Dashboard - {{ today }}</h1>
         <div class="kpis">
@@ -479,11 +482,14 @@ def create_app(db_path=None):
           {% endfor %}
         </table></div>
         {% endif %}
+        <h2>My Pending Work - carry forward till Done</h2>
+        {% for w in my_pending %}""" + WORK_CARD + """{% else %}
+        <div class="card">No pending work. Good.</div>{% endfor %}
         <h2>Latest Work (with Notes)</h2>
         {% for w in recent %}""" + WORK_CARD + """{% else %}
         <div class="card">No work entries yet.</div>{% endfor %}
         """, k=kpis, today=today, employee_pending=employee_pending,
-            recent=recent)
+            recent=recent, my_pending=my_pending)
 
 
     @app.route("/report")
