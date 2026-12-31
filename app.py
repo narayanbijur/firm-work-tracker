@@ -700,13 +700,13 @@ def create_app(db_path=None):
         <option value="">-- Select company --</option>
         {% for c in companies %}
         <option value="{{ c.id }}"
-          {{ 'selected' if w.company_id == c.id else '' }}>{{ c.name }}{% if c.owner_name %} (Owner: {{ c.owner_name }}){% endif %}</option>
+          {{ 'selected' if w.company_id == c.id else '' }}>{{ c.name }}{% if c.owner_name %} ({{ c.owner_name }}){% endif %}</option>
         {% endfor %}
       </select>
       <label>Or add new company (type name here)</label>
       <input name="new_company" placeholder="New company name, if not in list">
-      <label>Owner Name for new company</label>
-      <input name="new_company_owner" placeholder="Owner name, so no confusion">
+      <label>Proprietor / Partner / Director Name *</label>
+      <input name="new_company_owner" placeholder="Proprietor / Partner / Director name - compulsory" required>
       <label>Select Work / Task (tap one)</label>
       <div id="work_type_buttons">
         {% for t in work_types %}
@@ -777,6 +777,11 @@ def create_app(db_path=None):
         company_id = form.get("company_id", "").strip()
         new_company = form.get("new_company", "").strip()
         con = db()
+        if new_company and not form.get("new_company_owner", "").strip():
+            # Allow if company already exists with owner on record
+            existing_co = con.execute("SELECT id, owner_name FROM companies WHERE LOWER(name) = ?", (new_company.lower(),)).fetchone()
+            if not existing_co or not existing_co["owner_name"]:
+                return None, "Proprietor / Partner / Director name is compulsory for new company. Please write it."
         if new_company:
             row = con.execute(
                 "SELECT id FROM companies WHERE LOWER(name) = ?",
@@ -945,7 +950,7 @@ def create_app(db_path=None):
         {% for c in rows %}
         <div class="card">
           <strong><a href="{{ url_for('company_detail', company_id=c.id) }}">
-            {{ c.name }}{% if c.owner_name %} (Owner: {{ c.owner_name }}){% endif %}</a></strong>
+            {{ c.name }}{% if c.owner_name %} ({{ c.owner_name }}){% endif %}</a></strong>
           {% if c.pending_count %}
             <span class="badge Pending">{{ c.pending_count }} pending</span>
           {% endif %}
@@ -966,8 +971,8 @@ def create_app(db_path=None):
     <div class="card"><form method="post">
       <label>Company Name *</label>
       <input name="name" value="{{ c.name }}" required>
-      <label>Owner Name (proprietor / partner / director)</label>
-      <input name="owner_name" value="{{ c.owner_name }}" placeholder="Owner name, so no confusion">
+      <label>Proprietor / Partner / Director Name *</label>
+      <input name="owner_name" value="{{ c.owner_name }}" placeholder="Proprietor / Partner / Director name - compulsory" required>
       <label>GSTIN</label><input name="gstin" value="{{ c.gstin }}">
       <label>PAN</label><input name="pan" value="{{ c.pan }}">
       <label>TAN</label><input name="tan" value="{{ c.tan }}">
@@ -1004,8 +1009,8 @@ def create_app(db_path=None):
                  "contact": "", "assigned_to": ""}
         if request.method == "POST":
             data = read_company_form()
-            if not data["name"]:
-                flash("Company name is required.", "error")
+            if not data["name"] or not data["owner_name"]:
+                flash("Company name and Proprietor / Partner / Director name are compulsory.", "error")
                 blank = data
             else:
                 con = db()
@@ -1039,7 +1044,7 @@ def create_app(db_path=None):
         # Pending first, then newest. Notes shown on every card.
         works = fetch_work(where, all_params)
         return page(company["name"], """
-        <h1>{{ c.name }}{% if c.owner_name %} (Owner: {{ c.owner_name }}){% endif %}</h1>
+        <h1>{{ c.name }}{% if c.owner_name %} ({{ c.owner_name }}){% endif %}</h1>
         <div class="card">
           {% if c.gstin %}<div>GSTIN: {{ c.gstin }}</div>{% endif %}
           {% if c.pan %}<div>PAN: {{ c.pan }}</div>{% endif %}
@@ -1070,8 +1075,8 @@ def create_app(db_path=None):
         company = dict(row)
         if request.method == "POST":
             data = read_company_form()
-            if not data["name"]:
-                flash("Company name is required.", "error")
+            if not data["name"] or not data["owner_name"]:
+                flash("Company name and Proprietor / Partner / Director name are compulsory.", "error")
                 company.update(data)
             else:
                 con = db()
