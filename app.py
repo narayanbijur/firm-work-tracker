@@ -270,7 +270,6 @@ nav a{font-size:17px;padding:10px 12px;display:inline-block}
   <div>{{ user.display_name or user.username }} ({{ user.role }})</div>
   <nav>
     <a href="{{ url_for('dashboard') }}">Dashboard</a>
-    <a href="{{ url_for('due_list') }}">Due</a>
     <a href="{{ url_for('work_list') }}">Work</a>
     <a href="{{ url_for('work_new') }}">+ Add Today's Work</a>
     <a href="{{ url_for('companies') }}">Companies</a>
@@ -554,7 +553,7 @@ def create_app(db_path=None):
         {% if duplicates %}<div style="background:#fde8e8;border:2px solid #c0392b;border-radius:8px;padding:12px;margin:10px 0"><strong>⚠ Duplicate companies found:</strong>{% for d in duplicates %}<br>{{ d.n }} - {{ d.c }} times{% endfor %}<br>Please check Companies list and remove/merge duplicate.</div>{% endif %}
         <p><a class="btn gold" href="{{ url_for('work_new') }}">
           + Add Today's Work</a>
-          <a class="btn" href="{{ url_for('work_new', pool=1) }}">+ Add to Work Pool (Unassigned)</a> <a class="btn gold" href="{{ url_for('due_list') }}">Due - Days Left</a></p>
+          <a class="btn" href="{{ url_for('work_new', pool=1) }}">+ Add to Work Pool (Unassigned)</a></p>
         {% if employee_pending %}
         <h2>Employee-wise Pending</h2>
         <div class="card"><table>
