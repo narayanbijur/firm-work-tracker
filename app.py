@@ -476,6 +476,7 @@ def create_app(db_path=None):
             "waiting": count("w.status = 'Waiting for Client'"),
             "problems": count("w.status != 'Done' AND w.problem != 'No Problem' AND w.problem != ''"),
             "urgent": count("w.status != 'Done' AND w.problem = 'URGENT'"),
+            "pool": db().execute("SELECT COUNT(*) AS n FROM work WHERE status='Unassigned'").fetchone()["n"],
         }
         duplicates = []
         if is_admin():
@@ -511,6 +512,7 @@ def create_app(db_path=None):
             Waiting for Client</div>
           <div class="kpi red"><div class="n">{{ k.problems }}</div>
             Problems ({{ k.urgent }} Urgent)</div>
+          <div class="kpi"><div class="n">{{ k.pool }}</div>Work Pool</div>
         </div>
         {% if duplicates %}<div style="background:#fde8e8;border:2px solid #c0392b;border-radius:8px;padding:12px;margin:10px 0"><strong>⚠ Duplicate companies found:</strong>{% for d in duplicates %}<br>{{ d.n }} - {{ d.c }} times{% endfor %}<br>Please check Companies list and remove/merge duplicate.</div>{% endif %}
         <p><a class="btn gold" href="{{ url_for('work_new') }}">
@@ -528,7 +530,7 @@ def create_app(db_path=None):
         <h2 style="color:#8b1a1a">⚠ Problems / Urgent - solve these</h2>
         {% for w in problems_list %}""" + WORK_CARD + """{% else %}
         <div class="card">No problems. Good.</div>{% endfor %}
-        <h2>Work Pool - Unassigned (pick up work)</h2>
+        <h2>Work Pool - Unassigned ({{ k.pool }})</h2>
         {% for w in pool %}""" + WORK_CARD + """{% else %}
         <div class="card">No unassigned work.</div>{% endfor %}
         <h2>My Pending Work - carry forward till Done</h2>
