@@ -122,6 +122,7 @@ SCHEMA = [
         tan TEXT NOT NULL DEFAULT '',
         contact TEXT NOT NULL DEFAULT '',
         assigned_to TEXT NOT NULL DEFAULT '',
+        owner_name TEXT NOT NULL DEFAULT '',
         created_by TEXT NOT NULL DEFAULT ''
     )""",
     """CREATE TABLE IF NOT EXISTS work (
@@ -151,6 +152,12 @@ def init_db(con):
             stmt = stmt.replace("INTEGER PRIMARY KEY AUTOINCREMENT",
                                 "SERIAL PRIMARY KEY")
         con.execute(stmt)
+    try:
+        con.execute("ALTER TABLE companies ADD COLUMN IF NOT EXISTS owner_name TEXT NOT NULL DEFAULT ''" if con.is_pg else "ALTER TABLE companies ADD COLUMN owner_name TEXT NOT NULL DEFAULT ''")
+        con.commit()
+    except Exception:
+        try: con.rollback()
+        except Exception: pass
     for col, ddl in [("problem", "TEXT NOT NULL DEFAULT 'No Problem'"), ("problem_notes", "TEXT NOT NULL DEFAULT ''")]:
         try:
             con.execute(f"ALTER TABLE work ADD COLUMN IF NOT EXISTS {col} {ddl}" if con.is_pg else f"ALTER TABLE work ADD COLUMN {col} {ddl}")
@@ -686,11 +693,13 @@ def create_app(db_path=None):
         <option value="">-- Select company --</option>
         {% for c in companies %}
         <option value="{{ c.id }}"
-          {{ 'selected' if w.company_id == c.id else '' }}>{{ c.name }}</option>
+          {{ 'selected' if w.company_id == c.id else '' }}>{{ c.name }}{% if c.owner_name %} (Owner: {{ c.owner_name }}){% endif %}</option>
         {% endfor %}
       </select>
       <label>Or add new company (type name here)</label>
       <input name="new_company" placeholder="New company name, if not in list">
+      <label>Owner Name for new company</label>
+      <input name="new_company_owner" placeholder="Owner name, so no confusion">
       <label>Select Work / Task (tap one)</label>
       <div id="work_type_buttons">
         {% for t in work_types %}
@@ -769,9 +778,9 @@ def create_app(db_path=None):
                 company_id = row["id"]
             else:
                 company_id = con.insert(
-                    "INSERT INTO companies (name, assigned_to, created_by) "
-                    "VALUES (?, ?, ?)",
-                    (new_company, employee, current_user()["username"]))
+                    "INSERT INTO companies (name, owner_name, assigned_to, created_by) "
+                    "VALUES (?, ?, ?, ?)",
+                    (new_company, form.get("new_company_owner","").strip(), employee, current_user()["username"]))
                 con.commit()
         if not company_id:
             return None, "Please select a company, or type a new company name."
@@ -904,7 +913,7 @@ def create_app(db_path=None):
             s = search.lower()
             rows = [c for c in rows if s in c["name"].lower()
                     or s in (c["gstin"] or "").lower()
-                    or s in (c["pan"] or "").lower()]
+                    or s in (c["pan"] or "").lower() or s in (c.get("owner_name") or "").lower()]
         # Pending count per company (scoped: staff count only own work).
         scope, params = scope_clause()
         sql = ("SELECT w.company_id, COUNT(*) AS n FROM work w "
@@ -929,7 +938,7 @@ def create_app(db_path=None):
         {% for c in rows %}
         <div class="card">
           <strong><a href="{{ url_for('company_detail', company_id=c.id) }}">
-            {{ c.name }}</a></strong>
+            {{ c.name }}{% if c.owner_name %} (Owner: {{ c.owner_name }}){% endif %}</a></strong>
           {% if c.pending_count %}
             <span class="badge Pending">{{ c.pending_count }} pending</span>
           {% endif %}
@@ -950,6 +959,8 @@ def create_app(db_path=None):
     <div class="card"><form method="post">
       <label>Company Name *</label>
       <input name="name" value="{{ c.name }}" required>
+      <label>Owner Name (proprietor / partner / director)</label>
+      <input name="owner_name" value="{{ c.owner_name }}" placeholder="Owner name, so no confusion">
       <label>GSTIN</label><input name="gstin" value="{{ c.gstin }}">
       <label>PAN</label><input name="pan" value="{{ c.pan }}">
       <label>TAN</label><input name="tan" value="{{ c.tan }}">
@@ -971,6 +982,7 @@ def create_app(db_path=None):
         form = request.form
         return {
             "name": form.get("name", "").strip(),
+            "owner_name": form.get("owner_name", "").strip(),
             "gstin": form.get("gstin", "").strip().upper(),
             "pan": form.get("pan", "").strip().upper(),
             "tan": form.get("tan", "").strip().upper(),
@@ -981,7 +993,7 @@ def create_app(db_path=None):
     @app.route("/companies/new", methods=["GET", "POST"])
     @login_required
     def company_new():
-        blank = {"name": "", "gstin": "", "pan": "", "tan": "",
+        blank = {"name": "", "owner_name": "", "gstin": "", "pan": "", "tan": "",
                  "contact": "", "assigned_to": ""}
         if request.method == "POST":
             data = read_company_form()
@@ -991,9 +1003,9 @@ def create_app(db_path=None):
             else:
                 con = db()
                 cid = con.insert(
-                    "INSERT INTO companies (name, gstin, pan, tan, contact, "
-                    "assigned_to, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                    (data["name"], data["gstin"], data["pan"], data["tan"],
+                    "INSERT INTO companies (name, owner_name, gstin, pan, tan, contact, "
+                    "assigned_to, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    (data["name"], data["owner_name"], data["gstin"], data["pan"], data["tan"],
                      data["contact"], data["assigned_to"],
                      current_user()["username"]))
                 con.commit()
@@ -1019,7 +1031,7 @@ def create_app(db_path=None):
         # Pending first, then newest. Notes shown on every card.
         works = fetch_work(where, all_params)
         return page(company["name"], """
-        <h1>{{ c.name }}</h1>
+        <h1>{{ c.name }}{% if c.owner_name %} (Owner: {{ c.owner_name }}){% endif %}</h1>
         <div class="card">
           {% if c.gstin %}<div>GSTIN: {{ c.gstin }}</div>{% endif %}
           {% if c.pan %}<div>PAN: {{ c.pan }}</div>{% endif %}
@@ -1056,9 +1068,9 @@ def create_app(db_path=None):
             else:
                 con = db()
                 con.execute(
-                    "UPDATE companies SET name = ?, gstin = ?, pan = ?, "
+                    "UPDATE companies SET name = ?, owner_name = ?, gstin = ?, pan = ?, "
                     "tan = ?, contact = ?, assigned_to = ? WHERE id = ?",
-                    (data["name"], data["gstin"], data["pan"], data["tan"],
+                    (data["name"], data["owner_name"], data["gstin"], data["pan"], data["tan"],
                      data["contact"], data["assigned_to"], company_id))
                 con.commit()
                 flash("Company updated.")
