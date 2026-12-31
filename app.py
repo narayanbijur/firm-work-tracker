@@ -223,7 +223,13 @@ th{background:#1b2a4a;color:#e8d5b5}
 BASE_HTML = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{ title }} - Firm Work Tracker</title><style>{{ css }}</style></head>
+<title>{{ title }} - Firm Work Tracker</title><style>{{ css }}
+input,select,textarea{font-size:18px!important;padding:14px!important;min-height:52px}
+textarea{min-height:90px}
+.btn{font-size:18px;padding:14px 20px;min-height:52px}
+nav a{font-size:17px;padding:10px 12px;display:inline-block}
+@media(max-width:600px){body{font-size:17px} .kpis{grid-template-columns:1fr 1fr} h1{font-size:24px}}
+</style></head>
 <body>
 {% if user %}
 <header>
@@ -589,7 +595,7 @@ def create_app(db_path=None):
                 {{ 'selected' if f.employee == u.username else '' }}>
                 {{ u.display_name or u.username }}</option>{% endfor %}
             </select></div>{% endif %}
-            <div><label>Company</label><select name="company">
+            <div><label>Company Name</label><select name="company">
               <option value="">All companies</option>
               {% for c in companies %}
               <option value="{{ c.id }}"
@@ -645,7 +651,7 @@ def create_app(db_path=None):
         {% endfor %}
       </select>
       {% endif %}
-      <label>Company</label>
+      <label>Company Name</label>
       <select name="company_id">
         <option value="">-- Select company --</option>
         {% for c in companies %}
@@ -661,14 +667,15 @@ def create_app(db_path=None):
         <option {{ 'selected' if w.work_type == t else '' }}>{{ t }}</option>
         {% endfor %}
       </select>
-      <label>Work Done Today</label>
+      <label>1. Work Done</label>
       <textarea name="work_done">{{ w.work_done }}</textarea>
-      <label>Pending Work</label>
+      <label>2. Pending Work</label>
       <textarea name="pending_work">{{ w.pending_work }}</textarea>
       <label>Notes (write details here)
         <span id="notes_required" class="muted"></span></label>
       <textarea name="notes" class="notes"
         placeholder="Write full details here. Compulsory if Work Type is Other.">{{ w.notes }}</textarea>
+      <details><summary style="font-size:18px;padding:12px;cursor:pointer"><b>More details (due date, status, remarks) - tap to open</b></summary>
       <label>Due Date</label>
       <input type="date" name="due_date" value="{{ w.due_date }}">
       <label>Status</label>
@@ -678,7 +685,7 @@ def create_app(db_path=None):
         {% endfor %}
       </select>
       <label>Remarks</label>
-      <textarea name="remarks">{{ w.remarks }}</textarea>
+      <textarea name="remarks">{{ w.remarks }}</textarea></details>
       <p style="text-align:center"><button class="btn gold" type="submit" name="save_action" value="save" style="font-size:22px;padding:16px 36px">💾 SAVE NOW</button></p>
       <p style="text-align:center"><button class="btn" type="submit" name="save_action" value="save_add" style="font-size:18px;padding:14px 24px">Save &amp; Add Another Work</button></p>
     </form></div>
