@@ -45,7 +45,7 @@ BASE = os.path.dirname(os.path.abspath(__file__))
 PROBLEMS = ["No Problem", "URGENT", "Waiting for Client Documents", "Client Not Responding", "Portal Not Working", "Data Mismatch", "Payment / Fees Issue", "Other Problem"]
 WORK_TYPES = ["GST", "ITR", "TDS", "Audit", "Accounting", "ROC/MCA",
               "Notice Reply", "Registration", "Other"]
-STATUSES = ["Pending", "In Progress", "Done", "Waiting for Client"]
+STATUSES = ["Unassigned", "Pending", "In Progress", "Done", "Waiting for Client"]
 ADMIN_USERNAME = "admin"
 ADMIN_DEFAULT_PASSWORD = "change-me-123"
 
@@ -302,7 +302,10 @@ WORK_CARD = """
   {% if w.problem and w.problem != 'No Problem' %}<div style="background:#fde8e8;border:2px solid #c0392b;border-radius:8px;padding:12px;margin:10px 0"><strong style="color:#8b1a1a">⚠ PROBLEM: {{ w.problem }}</strong>{% if w.problem_notes %}<br>{{ w.problem_notes }}{% endif %}</div>{% endif %}
   {% if w.remarks %}<p class="muted"><strong>Remarks:</strong> {{ w.remarks }}</p>{% endif %}
   <div class="row">
-    {% if w.status != 'Done' %}
+    {% if w.status == 'Unassigned' %}
+    <form method="post" action="{{ url_for('work_pickup', work_id=w.id) }}">
+      <button class="btn gold small" type="submit">Pick Up This Work</button></form>
+    {% elif w.status != 'Done' %}
     <form method="post" action="{{ url_for('work_done', work_id=w.id) }}">
       <button class="btn green small" type="submit">Mark Done</button></form>
     {% endif %}
@@ -412,7 +415,7 @@ def create_app(db_path=None):
         if not rows:
             abort(404)
         w = rows[0]
-        if not is_admin() and w["employee"] != current_user()["username"]:
+        if not is_admin() and w["employee"] != current_user()["username"] and w["status"] != "Unassigned":
             abort(403)
         return w
 
@@ -493,8 +496,9 @@ def create_app(db_path=None):
         problems_list = fetch_work(
             (scope + " AND " if scope else "") + "w.status != 'Done' AND w.problem != 'No Problem' AND w.problem != ''",
             params, order="CASE WHEN w.problem='URGENT' THEN 0 ELSE 1 END, w.due_date")[:20]
+        pool = fetch_work("w.status = 'Unassigned'", (), order="w.due_date, w.id")[:30]
         my_pending = fetch_work(
-            (scope + " AND " if scope else "") + "w.status != 'Done'",
+            (scope + " AND " if scope else "") + "w.status NOT IN ('Done','Unassigned')",
             params, order="w.due_date, w.work_date")[:20]
         return page("Dashboard", """
         <h1>Dashboard - {{ today }}</h1>
@@ -510,7 +514,8 @@ def create_app(db_path=None):
         </div>
         {% if duplicates %}<div style="background:#fde8e8;border:2px solid #c0392b;border-radius:8px;padding:12px;margin:10px 0"><strong>⚠ Duplicate companies found:</strong>{% for d in duplicates %}<br>{{ d.n }} - {{ d.c }} times{% endfor %}<br>Please check Companies list and remove/merge duplicate.</div>{% endif %}
         <p><a class="btn gold" href="{{ url_for('work_new') }}">
-          + Add Today's Work</a></p>
+          + Add Today's Work</a>
+          <a class="btn" href="{{ url_for('work_new', pool=1) }}">+ Add to Work Pool (Unassigned)</a></p>
         {% if employee_pending %}
         <h2>Employee-wise Pending</h2>
         <div class="card"><table>
@@ -523,6 +528,9 @@ def create_app(db_path=None):
         <h2 style="color:#8b1a1a">⚠ Problems / Urgent - solve these</h2>
         {% for w in problems_list %}""" + WORK_CARD + """{% else %}
         <div class="card">No problems. Good.</div>{% endfor %}
+        <h2>Work Pool - Unassigned (pick up work)</h2>
+        {% for w in pool %}""" + WORK_CARD + """{% else %}
+        <div class="card">No unassigned work.</div>{% endfor %}
         <h2>My Pending Work - carry forward till Done</h2>
         {% for w in my_pending %}""" + WORK_CARD + """{% else %}
         <div class="card">No pending work. Good.</div>{% endfor %}
@@ -530,7 +538,7 @@ def create_app(db_path=None):
         {% for w in recent %}""" + WORK_CARD + """{% else %}
         <div class="card">No work entries yet.</div>{% endfor %}
         """, k=kpis, today=today, employee_pending=employee_pending,
-            recent=recent, my_pending=my_pending, problems_list=problems_list, duplicates=duplicates)
+            recent=recent, my_pending=my_pending, problems_list=problems_list, duplicates=duplicates, pool=pool)
 
 
     @app.route("/report")
@@ -827,7 +835,7 @@ def create_app(db_path=None):
                  "company_id": int(request.args["company_id"]) if request.args.get("company_id","").isdigit() else None,
                  "work_type": request.args.get("work_type") if request.args.get("work_type") in WORK_TYPES else "GST",
                  "work_done": "", "pending_work": "",
-                 "due_date": "", "status": "Pending", "notes": "",
+                 "due_date": "", "status": "Unassigned" if request.args.get("pool") else "Pending", "notes": "",
                  "remarks": "", "problem": "No Problem", "problem_notes": ""}
         if request.method == "POST":
             data, error = read_work_form()
@@ -904,6 +912,17 @@ def create_app(db_path=None):
         con.commit()
         flash("Marked Done.")
         return redirect(request.referrer or url_for("work_list"))
+
+    @app.route("/work/<int:work_id>/pickup", methods=["POST"])
+    @login_required
+    def work_pickup(work_id):
+        get_work_or_404(work_id)
+        con = db()
+        con.execute("UPDATE work SET status='Pending', employee=?, updated_at=? WHERE id=? AND status='Unassigned'",
+                    (current_user()["username"], datetime.now().isoformat(timespec="seconds"), work_id))
+        con.commit()
+        flash("Work picked up. It is now in your Pending list.")
+        return redirect(url_for("dashboard"))
 
     @app.route("/work/<int:work_id>/delete", methods=["POST"])
     @login_required
