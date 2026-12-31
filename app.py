@@ -320,7 +320,7 @@ WORK_CARD = """
       <select name="problem">
         <option>No Problem</option><option>URGENT</option><option>Waiting for Client Documents</option><option>Client Not Responding</option><option>Portal Not Working</option><option>Data Mismatch</option><option>Payment / Fees Issue</option><option>Other Problem</option>
       </select>
-      <textarea name="problem_notes" placeholder="Write problem notes here">{{ w.problem_notes }}</textarea>
+      <textarea name="problem_notes" rows="8" placeholder="Write problem notes here - no character limit">{{ w.problem_notes }}</textarea>
       <button class="btn red small" type="submit">Save Problem</button>
     </form></details>
   <div class="row">
@@ -756,13 +756,13 @@ def create_app(db_path=None):
       <label>Notes (write details here)
         <span id="notes_required" class="muted"></span></label>
       <textarea name="notes" class="notes"
-        placeholder="Write full details here. Compulsory if Work Type is Other.">{{ w.notes }}</textarea>
+        rows="8" placeholder="Write full details here. No character limit. Compulsory if Work Type is Other.">{{ w.notes }}</textarea>
       <label>Problem? (select if any)</label>
       <select name="problem">
         {% for pr in problems %}<option {{ 'selected' if w.problem == pr else '' }}>{{ pr }}</option>{% endfor %}
       </select>
       <label>Problem Notes (write problem here, Narayan sir will see)</label>
-      <textarea name="problem_notes" class="notes" placeholder="Example: URGENT - client documents not received, portal error...">{{ w.problem_notes }}</textarea>
+      <textarea name="problem_notes" class="notes" rows="8" placeholder="Example: URGENT - client documents not received, portal error... No character limit">{{ w.problem_notes }}</textarea>
       <label>Due Date (optional - leave blank if no due date)</label>
       <input type="date" name="due_date" value="{{ w.due_date }}">
       <details><summary style="font-size:18px;padding:12px;cursor:pointer"><b>More details (status, remarks) - tap to open</b></summary>
