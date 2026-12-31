@@ -270,6 +270,7 @@ nav a{font-size:17px;padding:10px 12px;display:inline-block}
   <div>{{ user.display_name or user.username }} ({{ user.role }})</div>
   <nav>
     <a href="{{ url_for('dashboard') }}">Dashboard</a>
+    <a href="{{ url_for('due_list') }}">Due</a>
     <a href="{{ url_for('work_list') }}">Work</a>
     <a href="{{ url_for('work_new') }}">+ Add Today's Work</a>
     <a href="{{ url_for('companies') }}">Companies</a>
@@ -551,7 +552,7 @@ def create_app(db_path=None):
         {% if duplicates %}<div style="background:#fde8e8;border:2px solid #c0392b;border-radius:8px;padding:12px;margin:10px 0"><strong>⚠ Duplicate companies found:</strong>{% for d in duplicates %}<br>{{ d.n }} - {{ d.c }} times{% endfor %}<br>Please check Companies list and remove/merge duplicate.</div>{% endif %}
         <p><a class="btn gold" href="{{ url_for('work_new') }}">
           + Add Today's Work</a>
-          <a class="btn" href="{{ url_for('work_new', pool=1) }}">+ Add to Work Pool (Unassigned)</a></p>
+          <a class="btn" href="{{ url_for('work_new', pool=1) }}">+ Add to Work Pool (Unassigned)</a> <a class="btn gold" href="{{ url_for('due_list') }}">Due - Days Left</a></p>
         {% if employee_pending %}
         <h2>Employee-wise Pending</h2>
         <div class="card"><table>
@@ -606,6 +607,43 @@ def create_app(db_path=None):
         """, today=today, works=works, pending=pending, overdue=overdue, not_entered=not_entered)
 
     # ----- work list --------------------------------------------------------
+
+    @app.route("/due")
+    @login_required
+    def due_list():
+        scope, params = scope_clause()
+        rows = fetch_work((scope + " AND " if scope else "") + "w.status != 'Done' AND (w.due_date != '' OR w.due_dates != '')", params, order="w.due_date, w.id")
+        from datetime import date as _date
+        today = _date.today()
+        items = []
+        for w in rows:
+            entries = []
+            if w.get("due_dates"):
+                for part in w["due_dates"].split("; "):
+                    if ": " in part:
+                        work_name, d = part.rsplit(": ", 1)
+                        entries.append((work_name, d))
+            elif w.get("due_date"):
+                entries.append((w["work_type"], w["due_date"]))
+            for work_name, d in entries:
+                try:
+                    days = (_date.fromisoformat(d) - today).days
+                except Exception:
+                    days = None
+                items.append({"company": w["company_name"], "work": work_name, "due": d, "days": days, "employee": w["employee"], "status": w["status"]})
+        items.sort(key=lambda x: x["due"])
+        return page("Due - Days Left", """
+        <h1>Due - Days Left</h1>
+        <div class="card"><table>
+        <tr><th>Company</th><th>Work</th><th>Due Date</th><th>Days Left</th><th>Employee</th><th>Status</th></tr>
+        {% for i in items %}
+        <tr><td><b>{{ i.company }}</b></td><td>{{ i.work }}</td><td>{{ i.due }}</td>
+        <td>{% if i.days is none %}-{% elif i.days < 0 %}<b style="color:#c0392b">{{ -i.days }} days overdue</b>{% elif i.days == 0 %}<b style="color:#c0392b">Due today</b>{% else %}<b>{{ i.days }} days left</b>{% endif %}</td>
+        <td>{{ i.employee }}</td><td>{{ i.status }}</td></tr>
+        {% else %}<tr><td colspan="6">No due dates.</td></tr>{% endfor %}
+        </table></div>
+        """, items=items)
+
     @app.route("/work")
     @login_required
     def work_list():
