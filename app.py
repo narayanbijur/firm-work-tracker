@@ -47,7 +47,7 @@ WORK_TYPES = ["Company Registration", "Data Entry", "GST Annual Returns",
               "GST Appeals", "GST Monthly Return", "GST Notice Reply",
               "GST Quarterly Return", "GST Registration",
               "Income Tax Appeals", "Income Tax Notice Reply",
-              "Income Tax Return", "Partnership Registration",
+              "Income Tax Return", "Partnership Registration", "Preparation of Financial Statements",
               "Profession Tax Annual Return Filing",
               "Profession Tax Registration", "ROC Return",
               "TDS Quarterly Return", "Visiting Clients", "Other"]
