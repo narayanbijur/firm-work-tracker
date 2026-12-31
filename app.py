@@ -50,7 +50,7 @@ WORK_TYPES = ["Company Registration", "Data Entry", "GST Annual Returns",
               "Income Tax Return", "Partnership Registration",
               "Profession Tax Annual Return Filing",
               "Profession Tax Registration", "ROC Return",
-              "TDS Quarterly Return", "Other"]
+              "TDS Quarterly Return", "Visiting Clients", "Other"]
 STATUSES = ["Unassigned", "Pending", "In Progress", "Done", "Waiting for Client"]
 ADMIN_USERNAME = "admin"
 ADMIN_DEFAULT_PASSWORD = "change-me-123"
