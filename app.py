@@ -739,11 +739,11 @@ def create_app(db_path=None):
       <input name="new_company" placeholder="New company name, if not in list">
       <label>Proprietor / Partner / Director Name *</label>
       <input name="new_company_owner" placeholder="Proprietor / Partner / Director name - compulsory for new company">
-      <label>Select Work / Task (tap one)</label>
+      <label>Select Work / Task (tap one or more)</label>
       <div id="work_type_buttons">
         {% for t in work_types %}
         <label style="display:inline-block;margin:4px;padding:14px 18px;border:2px solid #b8860b;border-radius:10px;font-size:18px;cursor:pointer">
-          <input type="radio" name="work_type" value="{{ t }}" {{ 'checked' if w.work_type == t else '' }} style="width:22px;height:22px"> {{ t }}
+          <input type="checkbox" name="work_type" value="{{ t }}" {{ 'checked' if t in (w.work_type or '').split(', ') else '' }} style="width:22px;height:22px"> {{ t }}
         </label>
         {% endfor %}
       </div>
@@ -780,7 +780,7 @@ def create_app(db_path=None):
     <script>
       // Small helper only: show that Notes is compulsory for "Other".
       // The server also checks this, so it cannot be bypassed.
-      var wt = {get value(){var r=document.querySelector('input[name=work_type]:checked'); return r?r.value:'';}}; document.querySelectorAll('input[name=work_type]').forEach(function(r){r.addEventListener('change',checkNotes)});
+      var wt = {get value(){var r=[...document.querySelectorAll('input[name=work_type]:checked')].map(x=>x.value); return r.includes('Other')?'Other':'';}}; document.querySelectorAll('input[name=work_type]').forEach(function(r){r.addEventListener('change',checkNotes)});
       var nr = document.getElementById('notes_required');
       function checkNotes(){ nr.textContent =
         (wt.value === 'Other') ? '- COMPULSORY for Other' : '(optional)'; }
@@ -791,10 +791,14 @@ def create_app(db_path=None):
     def read_work_form(existing=None):
         """Validate the work form. Returns (data dict, error or None)."""
         form = request.form
-        work_type = form.get("new_work_type", "").strip() or form.get("work_type", "Other")
-        work_type = work_type[:60]
+        selected = form.getlist("work_type")
+        custom = form.get("new_work_type", "").strip()
+        if custom:
+            selected.append(custom)
+        work_type = ", ".join(selected) if selected else "Other"
+        work_type = work_type[:200]
         notes = form.get("notes", "").strip()
-        if work_type == "Other" and not notes:
+        if "Other" in work_type.split(", ") and not notes:
             return None, ("Notes is compulsory when Work Type is Other. "
                           "Please write the details in Notes.")
         status = form.get("status", "Pending")
