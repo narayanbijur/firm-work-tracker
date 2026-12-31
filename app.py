@@ -504,7 +504,8 @@ def create_app(db_path=None):
         kpis = {
             "today_done": count("w.work_date = ? AND w.status = 'Done'",
                                 (today,)),
-            "pending": count("w.status IN ('Pending', 'In Progress')"),
+            "pending": count("w.status = 'Pending'"),
+            "working": count("w.status = 'In Progress'"),
             "overdue": count("w.status != 'Done' AND w.due_date != '' "
                              "AND w.due_date < ?", (today,)),
             "waiting": count("w.status = 'Waiting for Client'"),
@@ -542,6 +543,7 @@ def create_app(db_path=None):
           <div class="kpi green"><div class="n">{{ k.today_done }}</div>
             Done Today</div>
           <div class="kpi"><div class="n">{{ k.pending }}</div>Pending</div>
+          <div class="kpi green"><div class="n">{{ k.working }}</div>Currently Working</div>
           <div class="kpi red"><div class="n">{{ k.overdue }}</div>Overdue</div>
           <div class="kpi purple"><div class="n">{{ k.waiting }}</div>
             Waiting for Client</div>
