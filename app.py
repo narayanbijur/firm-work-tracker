@@ -512,6 +512,7 @@ def create_app(db_path=None):
             "problems": count("w.status != 'Done' AND w.problem != 'No Problem' AND w.problem != ''"),
             "urgent": count("w.status != 'Done' AND w.problem = 'URGENT'"),
             "pool": db().execute("SELECT COUNT(*) AS n FROM work WHERE status='Unassigned'").fetchone()["n"],
+            "due": count("w.status != 'Done' AND (w.due_date != '' OR w.due_dates != '')"),
         }
         duplicates = []
         if is_admin():
@@ -548,6 +549,7 @@ def create_app(db_path=None):
           <div class="kpi red"><div class="n">{{ k.problems }}</div>
             Problems ({{ k.urgent }} Urgent)</div>
           <div class="kpi"><div class="n">{{ k.pool }}</div>Work Pool</div>
+          <a href="{{ url_for('due_list') }}" style="text-decoration:none"><div class="kpi"><div class="n">{{ k.due }}</div>Due</div></a>
         </div>
         {% if duplicates %}<div style="background:#fde8e8;border:2px solid #c0392b;border-radius:8px;padding:12px;margin:10px 0"><strong>⚠ Duplicate companies found:</strong>{% for d in duplicates %}<br>{{ d.n }} - {{ d.c }} times{% endfor %}<br>Please check Companies list and remove/merge duplicate.</div>{% endif %}
         <p><a class="btn gold" href="{{ url_for('work_new') }}">
