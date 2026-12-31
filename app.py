@@ -301,6 +301,14 @@ WORK_CARD = """
   {% endif %}
   {% if w.problem and w.problem != 'No Problem' %}<div style="background:#fde8e8;border:2px solid #c0392b;border-radius:8px;padding:12px;margin:10px 0"><strong style="color:#8b1a1a">⚠ PROBLEM: {{ w.problem }}</strong>{% if w.problem_notes %}<br>{{ w.problem_notes }}{% endif %}</div>{% endif %}
   {% if w.remarks %}<p class="muted"><strong>Remarks:</strong> {{ w.remarks }}</p>{% endif %}
+  <details><summary style="padding:10px;cursor:pointer"><b>⚠ Problem? Tap here - instant</b></summary>
+    <form method="post" action="{{ url_for('work_problem', work_id=w.id) }}">
+      <select name="problem">
+        <option>No Problem</option><option>URGENT</option><option>Waiting for Client Documents</option><option>Client Not Responding</option><option>Portal Not Working</option><option>Data Mismatch</option><option>Payment / Fees Issue</option><option>Other Problem</option>
+      </select>
+      <textarea name="problem_notes" placeholder="Write problem notes here">{{ w.problem_notes }}</textarea>
+      <button class="btn red small" type="submit">Save Problem</button>
+    </form></details>
   <div class="row">
     {% if w.status == 'Unassigned' %}
     <form method="post" action="{{ url_for('work_pickup', work_id=w.id) }}">
@@ -925,6 +933,18 @@ def create_app(db_path=None):
         con.commit()
         flash("Work picked up. It is now in your Pending list.")
         return redirect(url_for("dashboard"))
+
+    @app.route("/work/<int:work_id>/problem", methods=["POST"])
+    @login_required
+    def work_problem(work_id):
+        get_work_or_404(work_id)
+        con = db()
+        con.execute("UPDATE work SET problem=?, problem_notes=?, updated_at=? WHERE id=?",
+                    (request.form.get("problem","No Problem"), request.form.get("problem_notes","").strip(),
+                     datetime.now().isoformat(timespec="seconds"), work_id))
+        con.commit()
+        flash("Problem saved. Narayan sir will see it on dashboard.")
+        return redirect(request.referrer or url_for("dashboard"))
 
     @app.route("/work/<int:work_id>/delete", methods=["POST"])
     @login_required
