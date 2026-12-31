@@ -598,6 +598,11 @@ def create_app(db_path=None):
     <h1>{{ heading }}</h1>
     <div class="card">
     <form method="post">
+      <div style="position:sticky;top:0;background:#fff8e6;padding:10px;border:2px solid #b8860b;border-radius:10px;z-index:5;text-align:center">
+        <b>Update work as soon as done. Do not wait for day end.</b><br>
+        <button class="btn gold" type="submit" name="save_action" value="save" style="font-size:20px;padding:14px 28px;margin-top:8px">💾 SAVE NOW</button>
+        <button class="btn" type="submit" name="save_action" value="save_add" style="font-size:18px;padding:14px 20px;margin-top:8px">Save &amp; Add Another</button>
+      </div>
       <label>Date</label>
       <input type="date" name="work_date" value="{{ w.work_date }}" required>
       {% if user.role == 'admin' %}
@@ -644,7 +649,8 @@ def create_app(db_path=None):
       </select>
       <label>Remarks</label>
       <textarea name="remarks">{{ w.remarks }}</textarea>
-      <p><button class="btn gold" type="submit">Save Work</button></p>
+      <p style="text-align:center"><button class="btn gold" type="submit" name="save_action" value="save" style="font-size:22px;padding:16px 36px">💾 SAVE NOW</button></p>
+      <p style="text-align:center"><button class="btn" type="submit" name="save_action" value="save_add" style="font-size:18px;padding:14px 24px">Save &amp; Add Another Work</button></p>
     </form></div>
     <script>
       // Small helper only: show that Notes is compulsory for "Other".
@@ -738,7 +744,9 @@ def create_app(db_path=None):
                      data["notes"], data["remarks"],
                      current_user()["username"], now, now))
                 con.commit()
-                flash("Work saved.")
+                flash("Work saved at " + datetime.now().strftime("%I:%M %p") + ".")
+                if request.form.get("save_action") == "save_add":
+                    return redirect(url_for("work_new"))
                 return redirect(url_for("work_list", tab="today"))
         return page("Add Work", WORK_FORM, heading="Add Today's Work",
                     w=blank, users=staff_usernames(),
@@ -766,7 +774,9 @@ def create_app(db_path=None):
                      data["pending_work"], data["due_date"], data["status"],
                      data["notes"], data["remarks"], now, work_id))
                 con.commit()
-                flash("Work updated.")
+                flash("Work updated at " + datetime.now().strftime("%I:%M %p") + ".")
+                if request.form.get("save_action") == "save_add":
+                    return redirect(url_for("work_new"))
                 return redirect(url_for("work_list", tab="all"))
         return page("Edit Work", WORK_FORM, heading="Edit Work", w=w,
                     users=staff_usernames(), companies=visible_companies(),
