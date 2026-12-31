@@ -140,6 +140,7 @@ SCHEMA = [
         work_done TEXT NOT NULL DEFAULT '',
         pending_work TEXT NOT NULL DEFAULT '',
         due_date TEXT NOT NULL DEFAULT '',
+        due_dates TEXT NOT NULL DEFAULT '',
         status TEXT NOT NULL DEFAULT 'Pending',
         notes TEXT NOT NULL DEFAULT '',
         remarks TEXT NOT NULL DEFAULT '',
@@ -166,7 +167,7 @@ def init_db(con):
     except Exception:
         try: con.rollback()
         except Exception: pass
-    for col, ddl in [("problem", "TEXT NOT NULL DEFAULT 'No Problem'"), ("problem_notes", "TEXT NOT NULL DEFAULT ''"), ("problem_by", "TEXT NOT NULL DEFAULT ''"), ("problem_at", "TEXT NOT NULL DEFAULT ''")]:
+    for col, ddl in [("problem", "TEXT NOT NULL DEFAULT 'No Problem'"), ("problem_notes", "TEXT NOT NULL DEFAULT ''"), ("problem_by", "TEXT NOT NULL DEFAULT ''"), ("problem_at", "TEXT NOT NULL DEFAULT ''"), ("due_dates", "TEXT NOT NULL DEFAULT ''")]:
         try:
             con.execute(f"ALTER TABLE work ADD COLUMN IF NOT EXISTS {col} {ddl}" if con.is_pg else f"ALTER TABLE work ADD COLUMN {col} {ddl}")
             con.commit()
@@ -301,7 +302,7 @@ WORK_CARD = """
     <span class="badge {{ w.display_status.split()[0] }}">{{ w.display_status }}</span>
   </div>
   <div class="meta">{{ w.work_date }} &middot; {{ w.employee }}
-    {% if w.due_date %}&middot; Due: {{ w.due_date }}{% endif %}</div>
+    {% if w.due_dates %}<br><b>Due dates: {{ w.due_dates }}</b>{% elif w.due_date %}&middot; Due: {{ w.due_date }}{% endif %}</div>
   {% if w.work_done %}<p><strong>Done:</strong> {{ w.work_done }}</p>{% endif %}
   {% if w.pending_work %}<p><strong>Pending:</strong> {{ w.pending_work }}</p>{% endif %}
   {% if w.notes %}
@@ -765,6 +766,8 @@ def create_app(db_path=None):
       <textarea name="problem_notes" class="notes" rows="8" placeholder="Example: URGENT - client documents not received, portal error... No character limit">{{ w.problem_notes }}</textarea>
       <label>Due Date (optional - leave blank if no due date)</label>
       <input type="date" name="due_date" value="{{ w.due_date }}">
+      <div id="due-dates-box"></div>
+      <input type="hidden" name="due_dates_existing" value="{{ w.due_dates }}">
       <details><summary style="font-size:18px;padding:12px;cursor:pointer"><b>More details (status, remarks) - tap to open</b></summary>
       <label>Status</label>
       <select name="status">
@@ -840,12 +843,16 @@ def create_app(db_path=None):
             "work_done": form.get("work_done", "").strip(),
             "pending_work": form.get("pending_work", "").strip(),
             "due_date": form.get("due_date", "").strip(),
+            "due_dates": "; ".join(f"{w}: {d}" for w, d in zip(form.getlist("due_work_for"), form.getlist("due_date_for")) if d),
             "status": status,
             "notes": notes,
             "remarks": form.get("remarks", "").strip(),
             "problem": form.get("problem", "No Problem").strip() or "No Problem",
             "problem_notes": form.get("problem_notes", "").strip(),
         }
+        if data.get("due_dates") and not data.get("due_date"):
+            _ds = [part.rsplit(": ",1)[-1] for part in data["due_dates"].split("; ")]
+            if _ds: data["due_date"] = min(_ds)
         return data, None
 
     @app.route("/assign")
@@ -863,7 +870,7 @@ def create_app(db_path=None):
                  "company_id": int(request.args["company_id"]) if request.args.get("company_id","").isdigit() else None,
                  "work_type": request.args.get("work_type") if request.args.get("work_type") in WORK_TYPES else "Data Entry",
                  "work_done": "", "pending_work": "",
-                 "due_date": "", "status": "Unassigned" if request.args.get("pool") else "Pending", "notes": "",
+                 "due_date": "", "due_dates": "", "status": "Unassigned" if request.args.get("pool") else "Pending", "notes": "",
                  "remarks": "", "problem": "No Problem", "problem_notes": ""}
         if request.method == "POST":
             data, error = read_work_form()
@@ -879,12 +886,12 @@ def create_app(db_path=None):
                 con = db()
                 con.insert(
                     "INSERT INTO work (work_date, employee, company_id, "
-                    "work_type, work_done, pending_work, due_date, status, "
+                    "work_type, work_done, pending_work, due_date, due_dates, status, "
                     "notes, remarks, problem, problem_notes, problem_by, problem_at, created_by, created_at, updated_at) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (data["work_date"], data["employee"], data["company_id"],
                      data["work_type"], data["work_done"],
-                     data["pending_work"], data["due_date"], data["status"],
+                     data["pending_work"], data["due_date"], data.get("due_dates",""), data["status"],
                      data["notes"], data["remarks"], data["problem"], data["problem_notes"],
                      current_user()["username"] if data["problem"] != "No Problem" else "",
                      datetime.now().strftime("%d-%b %I:%M %p") if data["problem"] != "No Problem" else "",
@@ -916,11 +923,11 @@ def create_app(db_path=None):
                 con.execute(
                     "UPDATE work SET work_date = ?, employee = ?, "
                     "company_id = ?, work_type = ?, work_done = ?, "
-                    "pending_work = ?, due_date = ?, status = ?, notes = ?, "
+                    "pending_work = ?, due_date = ?, due_dates = ?, status = ?, notes = ?, "
                     "remarks = ?, problem = ?, problem_notes = ?, problem_by = ?, problem_at = ?, updated_at = ? WHERE id = ?",
                     (data["work_date"], data["employee"], data["company_id"],
                      data["work_type"], data["work_done"],
-                     data["pending_work"], data["due_date"], data["status"],
+                     data["pending_work"], data["due_date"], data.get("due_dates",""), data["status"],
                      data["notes"], data["remarks"], data["problem"], data["problem_notes"],
                      current_user()["username"] if data["problem"] != "No Problem" else "",
                      datetime.now().strftime("%d-%b %I:%M %p") if data["problem"] != "No Problem" else "",
