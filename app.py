@@ -370,7 +370,9 @@ def create_app(db_path=None):
         return [dict(r) for r in rows]
 
     def all_work_types():
-        rows = db().execute("SELECT DISTINCT work_type FROM work").fetchall()
+        # Custom work types only for person who added them (avoid confusion)
+        me = current_user()["username"] if current_user() else ""
+        rows = db().execute("SELECT DISTINCT work_type FROM work WHERE created_by = ? OR employee = ?", (me, me)).fetchall()
         extra = sorted(set(r["work_type"] for r in rows if r["work_type"] and r["work_type"] not in WORK_TYPES))
         return WORK_TYPES[:-1] + extra + ["Other"]
 
