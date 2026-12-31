@@ -235,6 +235,7 @@ BASE_HTML = """<!doctype html>
     <a href="{{ url_for('work_new') }}">+ Add Today's Work</a>
     <a href="{{ url_for('companies') }}">Companies</a>
     {% if user.role == 'admin' %}
+    <a href="{{ url_for('daily_report') }}">Daily Report</a>
     <a href="{{ url_for('users') }}">Staff Users</a>
     <a href="{{ url_for('export_csv') }}">Export CSV</a>
     {% endif %}
@@ -478,6 +479,35 @@ def create_app(db_path=None):
         <div class="card">No work entries yet.</div>{% endfor %}
         """, k=kpis, today=today, employee_pending=employee_pending,
             recent=recent)
+
+
+    @app.route("/report")
+    @login_required
+    def daily_report():
+        if not is_admin():
+            abort(403)
+        today = today_str()
+        works = fetch_work("w.work_date = ?", (today,), order="w.employee, w.id")
+        pending = fetch_work("w.status != 'Done'", (), order="w.due_date, w.employee")
+        overdue = [w for w in pending if w.get("due_date") and w["due_date"] < today]
+        staff = staff_usernames()
+        entered = sorted(set(w["employee"] for w in works))
+        not_entered = [u for u in staff if u["username"] not in entered and u["role"] != "admin"]
+        return page("Daily Report", """
+        <h1>Daily Report - {{ today }}</h1>
+        <div class="card">
+          <b>Done today:</b> {{ works|selectattr('status','equalto','Done')|list|length }} |
+          <b>Entries today:</b> {{ works|length }} |
+          <b>Total pending:</b> {{ pending|length }} |
+          <b>Overdue:</b> {{ overdue|length }}
+        </div>
+        <h2>Who has not entered work today</h2>
+        <div class="card">{% for u in not_entered %}{{ u.display_name or u.username }}<br>{% else %}All staff entered work today.{% endfor %}</div>
+        <h2>Today's Work (employee-wise, with Notes)</h2>
+        {% for w in works %}""" + WORK_CARD + """{% else %}<div class="card">No work entered today.</div>{% endfor %}
+        <h2>Pending / Overdue</h2>
+        {% for w in pending %}""" + WORK_CARD + """{% else %}<div class="card">Nothing pending.</div>{% endfor %}
+        """, today=today, works=works, pending=pending, overdue=overdue, not_entered=not_entered)
 
     # ----- work list --------------------------------------------------------
     @app.route("/work")
