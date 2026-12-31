@@ -241,6 +241,7 @@ nav a{font-size:17px;padding:10px 12px;display:inline-block}
     <a href="{{ url_for('work_new') }}">+ Add Today's Work</a>
     <a href="{{ url_for('companies') }}">Companies</a>
     {% if user.role == 'admin' %}
+    <a href="{{ url_for('assign_task') }}">Assign Task</a>
     <a href="{{ url_for('daily_report') }}">Daily Report</a>
     <a href="{{ url_for('users') }}">Staff Users</a>
     <a href="{{ url_for('export_csv') }}">Export CSV</a>
@@ -593,7 +594,7 @@ def create_app(db_path=None):
             <div><label>Date</label>
               <input type="date" name="date" value="{{ f.date }}"></div>
             {% if user.role == 'admin' %}
-            <div><label>Employee</label><select name="employee">
+            <div><label>Assign to Employee</label><select name="employee">
               <option value="">All employees</option>
               {% for u in users %}
               <option value="{{ u.username }}"
@@ -647,7 +648,7 @@ def create_app(db_path=None):
       <label>Date</label>
       <input type="date" name="work_date" value="{{ w.work_date }}" required>
       {% if user.role == 'admin' %}
-      <label>Employee</label>
+      <label>Assign to Employee</label>
       <select name="employee">
         {% for u in users %}
         <option value="{{ u.username }}"
@@ -758,6 +759,13 @@ def create_app(db_path=None):
         }
         return data, None
 
+    @app.route("/assign")
+    @login_required
+    def assign_task():
+        if not is_admin():
+            abort(403)
+        return redirect(url_for("work_new", assign=1))
+
     @app.route("/work/new", methods=["GET", "POST"])
     @login_required
     def work_new():
@@ -795,7 +803,7 @@ def create_app(db_path=None):
                 if request.form.get("save_action") == "save_add":
                     return redirect(url_for("work_new"))
                 return redirect(url_for("work_list", tab="today"))
-        return page("Add Work", WORK_FORM, heading="Add Today's Work",
+        return page("Add Work", WORK_FORM, heading=("Assign Task to Employee" if request.args.get("assign") else "Add Today's Work"),
                     w=blank, users=staff_usernames(),
                     companies=visible_companies(), work_types=all_work_types(),
                     statuses=STATUSES)
