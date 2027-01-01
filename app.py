@@ -269,7 +269,7 @@ nav a{font-size:17px;padding:10px 12px;display:inline-block}
   <div class="brand">Firm Work Tracker</div>
   <div>{{ user.display_name or user.username }} ({{ user.role }})</div>
   <nav>
-    <a href="{{ url_for('dashboard') }}">Dashboard</a>
+    <a href="{{ url_for('dashboard') }}">Dashboard</a><a href="/report-problem">⚠ Report Problem</a>
     <a href="{{ url_for('work_list') }}">Work</a>
     <a href="{{ url_for('work_new') }}">+ Add Today's Work</a>
     <a href="{{ url_for('companies') }}">Companies</a>
@@ -1050,6 +1050,35 @@ def create_app(db_path=None):
         con.commit()
         flash("Work picked up. It is now in your Pending list.")
         return redirect(url_for("dashboard"))
+
+
+    @app.route("/report-problem", methods=["GET","POST"])
+    @login_required
+    def report_problem():
+        con=db()
+        companies=con.execute("SELECT * FROM companies ORDER BY name").fetchall()
+        if request.method=="POST":
+            cid=request.form.get("company_id")
+            prob=request.form.get("problem","Other Problem")
+            notes=request.form.get("problem_notes","").strip()
+            if not cid:
+                flash("Select company first.")
+            elif prob=="Other Problem" and not notes:
+                flash("Write problem notes for Other Problem.")
+            else:
+                con.execute("""INSERT INTO work (date,employee,company_id,work_type,work_done,pending,status,problem,problem_notes,problem_by,problem_at,created_by,created_at,updated_at)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (today_str(), current_user()["username"], cid, "Other", "", "Problem reported", "In Progress", prob, notes, current_user()["username"], datetime.now().strftime("%d-%b %I:%M %p"), current_user()["username"], datetime.now().isoformat(timespec="seconds"), datetime.now().isoformat(timespec="seconds")))
+                con.commit(); flash("Problem reported. Narayan sir will see it."); return redirect(url_for("dashboard"))
+        opts="".join([f'<option value="{c["id"]}">{c["name"]} ({c["owner_name"]})</option>' for c in companies])
+        probs="".join([f"<option>{x}</option>" for x in PROBLEMS if x!="No Problem"])
+        return render_template_string(BASE.replace("{% block body %}{% endblock %}", f"""
+        <div class="card"><h2>⚠ Report Problem</h2>
+        <form method="post">
+        <label>Company (select dropdown)</label><select name="company_id" required><option value="">Select company</option>{opts}</select>
+        <label>Problem (select dropdown)</label><select name="problem">{probs}</select>
+        <label>Problem Notes</label><textarea name="problem_notes" rows="8" placeholder="Write problem here - no character limit"></textarea>
+        <button class="btn red" type="submit">Save Problem</button></form></div>"""), user=current_user())
 
     @app.route("/work/<int:work_id>/problem", methods=["POST"])
     @login_required
